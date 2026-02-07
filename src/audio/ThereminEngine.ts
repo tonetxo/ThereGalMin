@@ -4,8 +4,8 @@ export class ThereminEngine {
   private gainNode: GainNode | null = null;
   private isRunning = false;
 
-  private minFreq = 130;  // C3
-  private maxFreq = 1047; // C6
+  private minFreq = MIN_FREQ;  // C3
+  private maxFreq = MAX_FREQ; // C6
 
   async start() {
     if (this.isRunning) return;
@@ -32,7 +32,9 @@ export class ThereminEngine {
           }
         };
         this.audioCtx!.addEventListener('statechange', () => {
-          if (this.audioCtx?.state === 'running') resolve();
+          if (this.audioCtx?.state === 'running') {
+            resolve();
+          }
         });
         check();
       });
@@ -54,16 +56,13 @@ export class ThereminEngine {
 
   setPitch(normalized: number) {
     if (!this.oscillator || !this.audioCtx || this.audioCtx.state !== 'running') return;
-    const clamped = Math.max(0, Math.min(1, normalized));
-    const freq = this.minFreq * Math.pow(this.maxFreq / this.minFreq, clamped);
+    const freq = calculateFrequency(normalized);
     this.oscillator.frequency.setTargetAtTime(freq, this.audioCtx.currentTime, 0.08);
   }
 
   setVolume(normalized: number) {
     if (!this.gainNode || !this.audioCtx || this.audioCtx.state !== 'running') return;
-    const clamped = Math.max(0, Math.min(1, normalized));
-    // Apply curve for more natural feel
-    const vol = clamped * clamped * 0.6;
+    const vol = calculateVolume(normalized);
     this.gainNode.gain.setTargetAtTime(vol, this.audioCtx.currentTime, 0.08);
   }
 
@@ -98,18 +97,10 @@ export class ThereminEngine {
   }
 
   static getFreqFromPitch(normalized: number): number {
-    const minFreq = 130;
-    const maxFreq = 1047;
-    return minFreq * Math.pow(maxFreq / minFreq, Math.max(0, Math.min(1, normalized)));
+    return calculateFrequency(normalized);
   }
 
   static getNoteFromPitch(normalized: number): string {
-    const freq = ThereminEngine.getFreqFromPitch(normalized);
-    const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    const noteNum = 12 * Math.log2(freq / 440) + 69;
-    const note = Math.round(noteNum);
-    const name = noteNames[((note % 12) + 12) % 12];
-    const octave = Math.floor(note / 12) - 1;
-    return `${name}${octave}`;
+    return getNoteFromPitch(normalized);
   }
 }

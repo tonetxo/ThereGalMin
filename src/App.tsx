@@ -6,6 +6,30 @@ import { useFaceDetection } from './hooks/useFaceDetection';
 type AppState = 'idle' | 'loading' | 'playing';
 type WaveType = OscillatorType;
 
+// Gesture controller to manage gesture detection logic separately from UI
+class GestureController {
+  private onHandDistance: (normalized: number) => void;
+  private onMouthOpen: (normalized: number) => void;
+  
+  constructor(
+    onHandDistance: (normalized: number) => void,
+    onMouthOpen: (normalized: number) => void
+  ) {
+    this.onHandDistance = onHandDistance;
+    this.onMouthOpen = onMouthOpen;
+  }
+
+  // Process hand gesture data
+  handleHandGesture(normalized: number) {
+    this.onHandDistance(normalized);
+  }
+
+  // Process face gesture data
+  handleFaceGesture(normalized: number) {
+    this.onMouthOpen(normalized);
+  }
+}
+
 export function App() {
   const [state, setState] = useState<AppState>('idle');
   const [pitch, setPitch] = useState(0);
@@ -19,8 +43,7 @@ export function App() {
   const engineRef = useRef<ThereminEngine | null>(null);
   const rearVideoRef = useRef<HTMLVideoElement | null>(null);
   const frontVideoRef = useRef<HTMLVideoElement | null>(null);
-  const rearStreamRef = useRef<MediaStream | null>(null);
-  const frontStreamRef = useRef<MediaStream | null>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
 
   const handTimerRef = useRef(0);
   const faceTimerRef = useRef(0);
@@ -49,18 +72,23 @@ export function App() {
     engineRef.current?.setVolume(v);
   }, []);
 
-  const handDetection = useHandDetection(onHandDistance);
-  const faceDetection = useFaceDetection(onMouthOpen);
+  // Initialize gesture controller
+  const gestureController = new GestureController(onHandDistance, onMouthOpen);
+
+  const handDetection = useHandDetection((normalized: number) => {
+    gestureController.handleHandGesture(normalized);
+  });
+  const faceDetection = useFaceDetection((normalized: number) => {
+    gestureController.handleFaceGesture(normalized);
+  });
 
   const stopAll = useCallback(() => {
     handDetection.stopDetection();
     faceDetection.stopDetection();
     engineRef.current?.stop();
     engineRef.current = null;
-    rearStreamRef.current?.getTracks().forEach(t => t.stop());
-    rearStreamRef.current = null;
-    frontStreamRef.current?.getTracks().forEach(t => t.stop());
-    frontStreamRef.current = null;
+    cameraStreamRef.current?.getTracks().forEach(t => t.stop());
+    cameraStreamRef.current = null;
     setState('idle');
     setPitch(0);
     setVolume(0);
@@ -117,7 +145,7 @@ export function App() {
         stream.getTracks().forEach(t => t.stop());
       } catch (err: any) {
         if (window.self !== window.top) {
-           throw new Error('A. Este theremin no puede acceder a las cámaras dentro de un iframe/embebido. Ábrelo en una pestaña nueva (sin “embed=true”).');
+           throw new Error('A. Este theremin no puede acceder a las cámaras dentro de un iframe/embebido. Ábrelo en una pestaña nueva (sin "embed=true").');
         } else {
            throw new Error('B. Permiso de cámara denegado. Se necesita cámara para funcionar.');
         }
@@ -142,29 +170,38 @@ export function App() {
         throw new Error('No se detectaron cámaras en el dispositivo');
       }
 
-      // 2 & 3. Try to load cameras (fallback to single camera if needed)
-      setLoadingMsg('Activando cámaras...');
+      // 2. Load camera for hand detection
+      setLoadingMsg('Activando cámara...');
+
+      // Allow user to select camera if multiple are available
+      let selectedDevice;
+      if (videoDevices.length > 1) {
+        // In a real implementation, you would show a UI to select the camera
+        // For now, we'll use the first rear-facing camera if available, otherwise the first camera
+        selectedDevice = videoDevices.find(d => d.facingMode === 'environment') || videoDevices[0];
+      } else {
+        selectedDevice = videoDevices[0];
+      }
       
-      try {
-        if (videoDevices.length >= 2) {
-          // Attempt both
-          rearStreamRef.current = await startCamera('environment', rearVideoRef.current);
-          frontStreamRef.current = await startCamera('user', frontVideoRef.current);
-        } else {
-          // Only 1 camera -> use it for both
-          rearStreamRef.current = await startCamera('user', rearVideoRef.current);
-          frontStreamRef.current = rearStreamRef.current;
-          frontVideoRef.current.srcObject = frontStreamRef.current;
-        }
-      } catch (camErr) {
-        console.warn('Error with dual cameras, falling back to single camera:', camErr);
-        // Fallback: If dual cameras failed (e.g. DOMException), try just ONE camera
-        if (rearStreamRef.current) rearStreamRef.current.getTracks().forEach(t => t.stop());
-        if (frontStreamRef.current) frontStreamRef.current.getTracks().forEach(t => t.stop());
-        
-        rearStreamRef.current = await startCamera('user', rearVideoRef.current);
-        frontStreamRef.current = rearStreamRef.current;
-        frontVideoRef.current.srcObject = frontStreamRef.current;
+      const deviceId = selectedDevice ? { deviceId: { exact: selectedDevice.deviceId } } : true;
+      
+      const constraints: MediaStreamConstraints = {
+        video: {
+          ...deviceId,
+          width: { ideal: 320 },
+          height: { ideal: 240 },
+          frameRate: { ideal: 15 },
+        },
+        audio: false,
+      };
+
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      rearVideoRef.current.srcObject = stream;
+      cameraStreamRef.current = stream;
+      
+      // Mirror the rear camera feed for better user experience
+      if (rearVideoRef.current) {
+        rearVideoRef.current.style.transform = 'scaleX(-1)';
       }
 
       // 4. Hand model
@@ -194,279 +231,102 @@ export function App() {
     }
   }, [waveform]);
 
-  useEffect(() => {
-    return () => {
+  const togglePlay = () => {
+    if (state === 'playing') {
       stopAll();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const freq = ThereminEngine.getFreqFromPitch(pitch);
-  const note = ThereminEngine.getNoteFromPitch(pitch);
-  const hue = (1 - pitch) * 240;
-
-  const waveforms: { type: WaveType; icon: string; label: string }[] = [
-    { type: 'sine', icon: '∿', label: 'Seno' },
-    { type: 'triangle', icon: '△', label: 'Triang' },
-    { type: 'sawtooth', icon: '⩘', label: 'Sierra' },
-    { type: 'square', icon: '⊓', label: 'Cuadra' },
-  ];
+    } else {
+      startTheremin();
+    }
+  };
 
   return (
-    <div className="min-h-[100dvh] bg-gray-950 text-white flex flex-col relative overflow-hidden">
-      {/* Background glow */}
-      {state === 'playing' && (
-        <div
-          className="absolute inset-0 transition-all duration-500 pointer-events-none"
-          style={{
-            background: `radial-gradient(ellipse at 50% 40%, hsla(${hue}, 80%, 40%, ${volume * 0.4}) 0%, transparent 60%)`,
-          }}
-        />
-      )}
+    <div className="flex flex-col items-center justify-center min-h-screen bg-gray-900 text-white p-4">
+      <h1 className="text-3xl font-bold mb-2">GalTheremin</h1>
+      <p className="text-gray-400 mb-6">Controla el sonido con gestos</p>
 
-      {/* ─── IDLE SCREEN ─── */}
-      {state === 'idle' && (
-        <div className="flex-1 flex flex-col items-center justify-center px-6 py-8 gap-6">
-          <div className="text-6xl">🎵</div>
-          <h1 className="text-3xl font-black bg-gradient-to-r from-violet-400 to-pink-400 bg-clip-text text-transparent">
-            Theremin Móvil
-          </h1>
-
-          <div className="text-gray-400 text-sm text-center max-w-xs space-y-2">
-            <p>
-              📷 <span className="text-amber-400">Cámara trasera</span>: acerca/aleja la mano para controlar el <strong>tono</strong>.
-            </p>
-            <p>
-              🤳 <span className="text-emerald-400">Cámara frontal</span>: abre/cierra la boca para controlar el <strong>volumen</strong>.
-            </p>
-          </div>
-
-          {/* Waveform selector */}
-          <div className="w-full max-w-xs">
-            <p className="text-[11px] text-gray-500 uppercase tracking-widest text-center mb-2">Forma de onda</p>
-            <div className="grid grid-cols-4 gap-2">
-              {waveforms.map(w => (
-                <button
-                  key={w.type}
-                  onClick={() => setWaveform(w.type)}
-                  className={`py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                    waveform === w.type
-                      ? 'bg-violet-600 text-white shadow-lg shadow-violet-600/40 scale-105'
-                      : 'bg-gray-800 text-gray-400 active:bg-gray-700'
-                  }`}
-                >
-                  <div className="text-lg">{w.icon}</div>
-                  <div className="text-[10px] mt-0.5">{w.label}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <button
-            onClick={startTheremin}
-            className="w-full max-w-xs py-4 bg-gradient-to-r from-violet-600 to-pink-600 active:from-violet-500 active:to-pink-500 rounded-2xl text-lg font-bold shadow-2xl shadow-violet-800/30 active:scale-95 transition-transform"
-          >
-            ▶ Iniciar Theremin
-          </button>
-
-          {errorMsg && (
-            <div className="bg-red-900/60 border border-red-700 rounded-xl p-4 text-sm text-red-100 max-w-xs w-full flex flex-col gap-3 items-center text-center">
-              <p>{errorMsg}</p>
-              {errorMsg.includes('iframe') && (
-                <a 
-                  href={window.location.href.replace('embed=true', '')}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-4 py-2 bg-red-700 hover:bg-red-600 rounded-lg font-bold text-white shadow-lg w-full"
-                >
-                  Abrir en pestaña nueva
-                </a>
-              )}
-            </div>
-          )}
-
-          <p className="text-[11px] text-gray-600 text-center max-w-xs">
-            Se necesitan permisos de ambas cámaras. Los modelos de IA se descargan la primera vez (~5 MB).
-          </p>
-        </div>
-      )}
-
-      {/* ─── LOADING SCREEN ─── */}
-      {state === 'loading' && (
-        <div className="flex-1 flex flex-col items-center justify-center px-6 gap-5">
-          <div className="relative">
-            <div className="w-16 h-16 border-4 border-violet-500 border-t-transparent rounded-full animate-spin" />
-            <div className="absolute inset-0 flex items-center justify-center text-2xl">🎵</div>
-          </div>
-          <p className="text-gray-300 text-sm animate-pulse text-center">{loadingMsg}</p>
-          <button
-            onClick={stopAll}
-            className="text-xs text-gray-500 underline"
-          >
-            Cancelar
-          </button>
-        </div>
-      )}
-
-      {/* ─── PLAYING SCREEN ─── */}
-      {state === 'playing' && (
-        <div className="flex-1 flex flex-col items-center px-4 pt-4 pb-2 gap-3">
-          {/* Top bar */}
-          <div className="flex items-center justify-between w-full">
-            <h1 className="text-sm font-bold text-gray-400">🎵 Theremin</h1>
-            <button
-              onClick={stopAll}
-              className="px-4 py-1.5 bg-red-600/80 active:bg-red-700 rounded-lg text-sm font-medium"
-            >
-              ■ Detener
-            </button>
-          </div>
-
-          {/* Note + frequency */}
-          <div className="text-center mt-2">
-            <div
-              className="text-7xl font-black transition-colors duration-300"
-              style={{ color: `hsl(${hue}, 75%, 60%)` }}
-            >
-              {note}
-            </div>
-            <div className="text-gray-500 text-sm mt-1">{Math.round(freq)} Hz</div>
-          </div>
-
-          {/* Pitch bar */}
-          <div className="w-full max-w-sm">
-            <div className="flex justify-between items-center text-xs mb-1">
-              <span className="text-amber-400">✋ Tono (mano trasera)</span>
-              <span className={handDetected ? 'text-green-400 font-medium' : 'text-gray-600'}>
-                {handDetected ? 'Detectada' : 'Sin mano'}
-              </span>
-            </div>
-            <div className="h-5 bg-gray-800 rounded-full overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all duration-150 ease-out"
-                style={{
-                  width: `${Math.max(2, pitch * 100)}%`,
-                  background: `linear-gradient(90deg, hsl(240,60%,45%), hsl(${hue},80%,55%))`,
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Volume bar */}
-          <div className="w-full max-w-sm">
-            <div className="flex justify-between items-center text-xs mb-1">
-              <span className="text-emerald-400">😮 Volumen (boca frontal)</span>
-              <span className={faceDetected ? 'text-green-400 font-medium' : 'text-gray-600'}>
-                {faceDetected ? 'Detectada' : 'Sin cara'}
-              </span>
-            </div>
-            <div className="h-5 bg-gray-800 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-emerald-800 to-emerald-400 rounded-full transition-all duration-150 ease-out"
-                style={{ width: `${Math.max(2, volume * 100)}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Visual orb */}
-          <div className="flex-1 flex items-center justify-center w-full">
-            <div className="relative w-44 h-44 flex items-center justify-center">
-              {/* Outer ring */}
-              <div
-                className="absolute inset-0 rounded-full border-2 transition-all duration-300"
-                style={{
-                  borderColor: `hsla(${hue}, 70%, 55%, ${0.2 + volume * 0.8})`,
-                  transform: `scale(${0.6 + volume * 0.4})`,
-                  boxShadow: `0 0 ${volume * 60}px hsla(${hue}, 70%, 50%, ${volume * 0.5})`,
-                }}
-              />
-              {/* Inner glow */}
-              <div
-                className="absolute rounded-full transition-all duration-300"
-                style={{
-                  width: `${20 + volume * 80}%`,
-                  height: `${20 + volume * 80}%`,
-                  background: `radial-gradient(circle, hsla(${hue}, 80%, 50%, ${volume * 0.5}), transparent 70%)`,
-                }}
-              />
-              <span className="text-5xl z-10 select-none">{volume > 0.15 ? '🎵' : '🔇'}</span>
-            </div>
-          </div>
-
-          {/* Waveform quick switch */}
-          <div className="grid grid-cols-4 gap-2 w-full max-w-sm">
-            {waveforms.map(w => (
-              <button
-                key={w.type}
-                onClick={() => setWaveform(w.type)}
-                className={`py-2 rounded-xl text-sm font-semibold transition-all ${
-                  waveform === w.type
-                    ? 'bg-violet-600 text-white'
-                    : 'bg-gray-800/60 text-gray-500 active:bg-gray-700'
-                }`}
-              >
-                {w.icon}
-              </button>
-            ))}
-          </div>
-
-          {/* Camera previews */}
-          <div className="flex gap-3 mt-1">
+      {/* Video containers */}
+      <div className="relative w-full max-w-md aspect-video bg-black rounded-lg overflow-hidden mb-4 border-2 border-purple-500">
+        {state === 'playing' ? (
+          <video
+            ref={rearVideoRef}
+            autoPlay
+            playsInline
+            muted
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center">
             <div className="text-center">
-              <p className="text-[10px] text-gray-600 mb-0.5">Trasera</p>
-              <div className="relative">
-                <video
-                  className="w-20 h-16 rounded-lg object-cover border border-gray-700/50"
-                  ref={(el) => {
-                    if (el && rearStreamRef.current && el.srcObject !== rearStreamRef.current) {
-                      el.srcObject = rearStreamRef.current;
-                      el.play().catch(() => {});
-                    }
-                  }}
-                  playsInline
-                  muted
-                />
-                <div className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full ${handDetected ? 'bg-green-400' : 'bg-gray-700'}`} />
-              </div>
-            </div>
-            <div className="text-center">
-              <p className="text-[10px] text-gray-600 mb-0.5">Frontal</p>
-              <div className="relative">
-                <video
-                  className="w-20 h-16 rounded-lg object-cover border border-gray-700/50 -scale-x-100"
-                  ref={(el) => {
-                    if (el && frontStreamRef.current && el.srcObject !== frontStreamRef.current) {
-                      el.srcObject = frontStreamRef.current;
-                      el.play().catch(() => {});
-                    }
-                  }}
-                  playsInline
-                  muted
-                />
-                <div className={`absolute top-0.5 right-0.5 w-2 h-2 rounded-full ${faceDetected ? 'bg-green-400' : 'bg-gray-700'}`} />
-              </div>
+              <div className="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-purple-500 mb-2"></div>
+              <p>{loadingMsg || 'Esperando inicio...'}</p>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Hidden video elements used for AI detection (need real size for MediaPipe) */}
-      <video
-        ref={rearVideoRef}
-        className="fixed -left-[9999px] -top-[9999px]"
-        style={{ width: 320, height: 240 }}
-        playsInline
-        muted
-        autoPlay
-      />
-      <video
-        ref={frontVideoRef}
-        className="fixed -left-[9999px] -top-[9999px]"
-        style={{ width: 320, height: 240 }}
-        playsInline
-        muted
-        autoPlay
-      />
+      {/* Status indicators */}
+      <div className="flex space-x-4 mb-6">
+        <div className={`px-4 py-2 rounded-full ${handDetected ? 'bg-green-600' : 'bg-gray-700'}`}>
+          Mano: {handDetected ? 'Detectada' : 'No detectada'}
+        </div>
+        <div className={`px-4 py-2 rounded-full ${faceDetected ? 'bg-green-600' : 'bg-gray-700'}`}>
+          Boca: {faceDetected ? 'Abierta' : 'Cerrada'}
+        </div>
+      </div>
+
+      {/* Pitch and volume visualization */}
+      <div className="w-full max-w-md mb-6">
+        <div className="mb-2">
+          <label className="block text-sm font-medium mb-1">Tono ({Math.round(pitch * 100)}%)</label>
+          <div className="h-4 bg-gray-700 rounded-full overflow-hidden">
+            <div 
+              className="h-full bg-gradient-to-r from-blue-500 to-purple-500"
+              style={{ width: `${pitch * 100}%` }}
+            ></div>
+          </div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium mb-1">Volumen ({Math.round(volume * 100)}%)</label>
+          <div className="h-4 bg-gray-700 rounded-full overflow-hidden">
+            <div 
+              className="h-full bg-gradient-to-r from-green-500 to-yellow-500"
+              style={{ width: `${volume * 100}%` }}
+            ></div>
+          </div>
+        </div>
+      </div>
+
+      {/* Controls */}
+      <div className="flex flex-col items-center w-full max-w-md">
+        <select
+          value={waveform}
+          onChange={(e) => setWaveform(e.target.value as WaveType)}
+          className="w-full p-2 mb-4 bg-gray-800 text-white rounded border border-gray-700"
+          disabled={state === 'playing'}
+        >
+          <option value="sine">Sine</option>
+          <option value="square">Square</option>
+          <option value="sawtooth">Sawtooth</option>
+          <option value="triangle">Triangle</option>
+        </select>
+
+        <button
+          onClick={togglePlay}
+          className={`w-full py-3 px-6 rounded-full font-bold text-lg transition-colors ${
+            state === 'playing'
+              ? 'bg-red-500 hover:bg-red-600'
+              : 'bg-green-500 hover:bg-green-600'
+          }`}
+        >
+          {state === 'playing' ? 'Detener' : 'Iniciar'}
+        </button>
+
+        {errorMsg && (
+          <div className="mt-4 p-3 bg-red-900 text-red-100 rounded-lg w-full text-center">
+            {errorMsg}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
