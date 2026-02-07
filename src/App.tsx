@@ -109,7 +109,7 @@ export function App() {
         stream.getTracks().forEach(t => t.stop());
       } catch {
         if (window.self !== window.top) {
-           throw new Error('A. Este theremin non pode acceder ás cámaras dentro dun iframe/inmerso. Ábreo nunha pestana nova (sen "embed=true").');
+           throw new Error('A. Esta aplicación non pode acceder ás cámaras dentro dun iframe/inmerso. Ábreo nunha pestana nova (sen "embed=true").');
         } else {
            throw new Error('B. Permiso de cámara denegado. Precísase cámara para funcionar.');
         }
@@ -205,7 +205,7 @@ export function App() {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-gray-900 text-white p-4">
-      <h1 className="text-3xl font-bold mb-2">GalTheremin</h1>
+      <h1 className="text-3xl font-bold mb-2">ThereGalMin</h1>
       <p className="text-gray-400 mb-6">Controla el sonido con gestos</p>
 
       {/* Video containers */}

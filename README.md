@@ -1,153 +1,153 @@
-# GalTheremin - Mobile Theremin Application
+# ThereGalMin - Aplicación móbil de theremin
 
-## Project Overview
+## Vista xeral do proxecto
 
-GalTheremin is a web-based mobile theremin application that uses computer vision and audio synthesis to create a gesture-controlled musical instrument. The application leverages the device's front and rear cameras to detect hand movements and mouth opening to control pitch and volume respectively.
+ThereGalMin é unha aplicación web de theremin móbil que utiliza visión por computador e síntese de audio para crear un instrumento musical controlado por xestos. A aplicación aproveita as cámaras dianteira e traseira do dispositivo para detectar movementos das mans e a apertura da boca para controlar o ton e o volume respectivamente.
 
-### Key Features:
-- **Dual-camera gesture control**: Rear camera detects hand distance for pitch control, front camera detects mouth opening for volume control
-- **Real-time audio synthesis**: Web Audio API-based oscillator with multiple waveform options (sine, triangle, sawtooth, square)
-- **AI-powered detection**: Uses Google's MediaPipe Vision API for hand and face landmark detection
-- **Responsive UI**: Modern React interface with Tailwind CSS styling
-- **Mobile-optimized**: Designed for mobile devices with touch controls and responsive layout
+### Características principais:
+- **Control de xestos con dúas cámaras**: A cámara traseira detecta a distancia da man para o control do ton, a cámara dianteira detecta a apertura da boca para o control do volume
+- **Síntese de audio en tempo real**: Oscilador baseado na API Web Audio con varias opcións de forma de onda (seno, triángulo, dente de serra, cadrado)
+- **Detección baseada en IA**: Usa a API MediaPipe Vision de Google para a detección de puntos de referencia da man e da cara
+- **Interface responsiva**: Interface moderna de React con estilo Tailwind CSS
+- **Optimizado para móbil**: Deseñado para dispositivos móbiles con controles táctiles e deseño responsivo
 
-### Technologies Used:
+### Tecnoloxías utilizadas:
 - **Frontend**: React 19, TypeScript, Tailwind CSS
 - **Audio**: Web Audio API
-- **Computer Vision**: MediaPipe Vision Tasks (hand and face landmarker models)
-- **Build Tools**: Vite, ESBuild
-- **Styling**: Tailwind CSS v4 with JIT compilation
+- **Visión por computador**: Tarefas MediaPipe Vision (modelos de detección de man e cara)
+- **Ferramentas de construción**: Vite, ESBuild
+- **Estilo**: Tailwind CSS v4 con compilación JIT
 
-## Architecture
+## Arquitectura
 
-### Core Components:
-1. **ThereminEngine.ts**: Audio synthesis engine using Web Audio API
-   - Oscillator with configurable waveform types
-   - Frequency range from C3 (130Hz) to C6 (1047Hz)
-   - Smooth pitch and volume transitions using exponential curves
+### Compontentes principais:
+1. **ThereminEngine.ts**: Motor de síntese de audio usando Web Audio API
+   - Oscilador con tipos de forma de onda configurables
+   - Rango de frecuencia desde C3 (130Hz) até C6 (1047Hz)
+   - Transicións suaves de ton e volume usando curvas exponenciais
 
-2. **useHandDetection.ts**: Hook for hand landmark detection
-   - Uses MediaPipe Hand Landmarker model
-   - Calculates hand size relative to distance from camera
-   - Throttled detection at ~8 FPS for performance
+2. **useHandDetection.ts**: Hook para a detección de puntos de referencia da man
+   - Usa o modelo MediaPipe Hand Landmarker
+   - Calcula o tamaño da man en relación coa distancia á cámara
+   - Detección limitada a ~8 FPS para mellor rendemento
 
-3. **useFaceDetection.ts**: Hook for face/mouth detection
-   - Uses MediaPipe Face Landmarker model
-   - Detects jawOpen blendshape for volume control
-   - Fallback to raw landmark measurements
+3. **useFaceDetection.ts**: Hook para a detección de cara/boca
+   - Usa o modelo MediaPipe Face Landmarker
+   - Detecta a forma de fusión jawOpen para o control do volume
+   - Alternativa aos valores medidos directamente dos puntos de referencia
 
-4. **App.tsx**: Main application component
-   - Manages camera streams and detection loops
-   - Controls application state (idle/loading/playing)
-   - Provides UI for waveform selection and real-time feedback
+4. **App.tsx**: Componte principal da aplicación
+   - Xestiona os fluxos de cámara e os bucles de detección
+   - Controla o estado da aplicación (inactivo/cargando/reproducindo)
+   - Proporciona interface para a selección da forma de onda e retroalimentación en tempo real
 
-### Audio Processing:
-- Pitch controlled by hand distance from rear camera (0-1 normalized)
-- Volume controlled by mouth opening detected on front camera (0-1 normalized)
-- Exponential frequency mapping for musical note accuracy
-- Smooth transitions using AudioParam.setTargetAtTime()
+### Procesamento de audio:
+- Ton controlado pola distancia da man á cámara traseira (0-1 normalizado)
+- Volume controlado pola apertura da boca detectada na cámara dianteira (0-1 normalizado)
+- Mapeamento exponencial de frecuencias para a precisión das notas musicais
+- Transicións suaves usando AudioParam.setTargetAtTime()
 
-### Computer Vision Pipeline:
-- MediaPipe models loaded from CDN (WASM-based)
-- Throttled detection intervals to balance accuracy and performance
-- Dual-camera setup with fallback to single camera if needed
-- Real-time landmark processing for gesture recognition
+### Tubaxe de visión por computador:
+- Modelos MediaPipe cargados desde CDN (baseados en WASM)
+- Intervalos de detección limitados para equilibrar precisión e rendemento
+- Configuración de dúas cámaras con alternativa a cámara única se fose necesario
+- Procesamento en tempo real dos puntos de referencia para recoñecemento de xestos
 
-## Building and Running
+## Construción e execución
 
-### Prerequisites:
-- Node.js (v18 or later recommended)
-- npm or yarn package manager
+### Requisitos previos:
+- Node.js (recoméndase v18 ou posterior)
+- Xestor de paquetes npm ou yarn
 
-### Development Setup:
+### Configuración de desenvolvemento:
 ```bash
-# Install dependencies
+# Instalar dependencias
 npm install
 
-# Start development server
+# Iniciar servidor de desenvolvemento
 npm run dev
 
-# The application will be available at http://localhost:5173
+# A aplicación estará dispoñible en http://localhost:5173
 ```
 
-### Production Build:
+### Construción de produción:
 ```bash
-# Create production build
+# Crear construción de produción
 npm run build
 
-# Preview production build locally
+# Previsualizar construción de produción localmente
 npm run preview
 ```
 
-### Configuration:
-- The application is configured as a single-file build using `vite-plugin-singlefile`
-- Camera resolution: 320x240 at 15 FPS for optimal performance
-- Detection interval: 120ms (~8 FPS) to balance accuracy and performance
-- Audio context initialized on user interaction to comply with browser autoplay policies
+### Configuración:
+- A aplicación está configurada como construción dun único ficheiro usando `vite-plugin-singlefile`
+- Resolución da cámara: 320x240 a 15 FPS para rendemento óptimo
+- Intervalo de detección: 120ms (~8 FPS) para equilibrar precisión e rendemento
+- Contexto de audio inicializado coa interacción do usuario para cumprir cos requisitos de reprodución automática do navegador
 
-## Usage Instructions
+## Instrucións de uso
 
-### Starting the Theremin:
-1. Grant camera permissions when prompted
-2. Position your device so the rear camera can see your hand
-3. Position your face in front of the front camera
-4. Move your hand closer/farther from the rear camera to control pitch
-5. Open/close your mouth to control volume
+### Iniciar o theremin:
+1. Conceder permisos de cámara cando sexa solicitado
+2. Posicione o seu dispositivo para que a cámara traseira vexa a súa man
+3. Posicione a súa cara diante da cámara dianteira
+4. Mova a man máis preto/lonxe da cámara traseira para controlar o ton
+5. Abra/peche a boca para controlar o volume
 
-### Controls:
-- **Pitch**: Hand distance from rear camera (closer = higher pitch)
-- **Volume**: Mouth opening detected by front camera (wider = louder)
-- **Waveform**: Select from sine, triangle, sawtooth, or square waves
-- **Stop**: Stop the theremin and release camera resources
+### Controis:
+- **Ton**: Distancia da man á cámara traseira (máis preto = ton máis alto)
+- **Volume**: Apertura da boca detectada pola cámara dianteira (máis aberta = máis forte)
+- **Forma de onda**: Seleccione entre ondas seno, triángulo, dente de serra ou cadradas
+- **Parar**: Deter o theremin e liberar os recursos da cámara
 
-### Troubleshooting:
-- Ensure both cameras are accessible and not in use by other applications
-- Good lighting conditions improve detection accuracy
-- The application may not work properly in embedded/iframe environments
-- First-time use requires downloading AI models (~5MB total)
+### Solución de problemas:
+- Asegúrese de que ambas as cámaras sexan accesibles e non estean en uso por outras aplicacións
+- Boas condicións de iluminación melloran a precisión da detección
+- A aplicación podería non funcionar correctamente en ambientes incrustados/iframe
+- O primeiro uso require descargar modelos de IA (~5MB en total)
 
-## Development Conventions
+## Convencións de desenvolvemento
 
-### Code Style:
-- TypeScript with strict mode enabled
-- React hooks following official best practices
-- ESLint and Prettier integration (implied by project structure)
-- Component-based architecture with clear separation of concerns
+### Estilo de código:
+- TypeScript con modo estrito activado
+- Hooks de React seguindo as boas prácticas oficiais
+- Integración de ESLint e Prettier (implícita na estrutura do proxecto)
+- Arquitectura baseada en compoñentes cunha clara separación de preocupacións
 
-### Performance Considerations:
-- Throttled computer vision processing to prevent frame drops
-- Efficient audio parameter updates using Web Audio API
-- Proper cleanup of media streams and audio contexts
-- Optimized rendering with React.memo where appropriate
+### Consideracións de rendemento:
+- Procesamento de visión por computador limitado para evitar caída de fotogramas
+- Actualizacións eficientes dos parámetros de audio usando Web Audio API
+- Adecuada limpeza dos fluxos de medios e contextos de audio
+- Renderizado optimizado con React.memo onde sexa axeitado
 
-### Internationalization:
-- Spanish language UI (with some English error messages)
-- Potential for localization expansion
+### Internacionalización:
+- Interface en galego (con algúns mensaxes de erro en inglés)
+- Potencial para expansión da localización
 
-## File Structure
+## Estrutura de ficheiros
 ```
 src/
-├── App.tsx                 # Main application component
-├── main.tsx               # Entry point
-├── index.css              # Global styles
+├── App.tsx                 # Componte principal da aplicación
+├── main.tsx               # Punto de entrada
+├── index.css              # Estilos globais
 ├── audio/
-│   └── ThereminEngine.ts  # Audio synthesis implementation
+│   └── ThereminEngine.ts  # Implementación da síntese de audio
 ├── hooks/
-│   ├── useHandDetection.ts # Hand detection logic
-│   └── useFaceDetection.ts # Face detection logic
+│   ├── useHandDetection.ts # Lóxica de detección de mans
+│   └── useFaceDetection.ts # Lóxica de detección de cara
 └── utils/
-    └── cn.ts              # Utility for class name merging
+    └── cn.ts              # Utilidade para mesturar nomes de clase
 ```
 
-## Dependencies
-- **@mediapipe/tasks-vision**: Computer vision models for hand and face detection
-- **react, react-dom**: UI framework
-- **tailwindcss**: Styling framework
-- **clsx, tailwind-merge**: Utility classes for conditional styling
-- **Vite ecosystem**: Build tools and development server
+## Dependencias
+- **@mediapipe/tasks-vision**: Modelos de visión por computador para detección de man e cara
+- **react, react-dom**: Framework de interface
+- **tailwindcss**: Framework de estilo
+- **clsx, tailwind-merge**: Clases de utilidade para estilo condicional
+- **Ecosistema Vite**: Ferramentas de construción e servidor de desenvolvemento
 
-## Security Considerations
-- Requires explicit user permission for camera access
-- Audio context initialization requires user interaction
-- Runs in secure context (HTTPS/localhost) due to Web Audio API requirements
-- MediaPipe models loaded from trusted CDN sources
+## Consideracións de seguridade
+- Require permiso explícito do usuario para acceso á cámara
+- A inicialización do contexto de audio require interacción do usuario
+- Execútase nun contexto seguro (HTTPS/localhost) debido aos requisitos de Web Audio API
+- Modelos MediaPipe cargados desde fontes confiables de CDN
