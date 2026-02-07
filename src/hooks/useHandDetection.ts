@@ -5,7 +5,7 @@ export function useHandDetection(
   onHandDistance: (normalized: number) => void
 ) {
   // Process the detection results and call the callback
-  const handleDetection = useCallback((results: any) => {
+  const handleDetection = useCallback((results: { landmarks?: number[][] }) => {
     if (results.landmarks && results.landmarks.length > 0) {
       const hand = results.landmarks[0];
       const wrist = hand[0];

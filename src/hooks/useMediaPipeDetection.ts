@@ -14,7 +14,7 @@ interface DetectionHookConfig<T> {
   onDetect: DetectionCallback<T>;
 }
 
-const DETECT_INTERVAL_MS = 120; // ~8 FPS - Optimized for performance on mobile devices
+const DETECT_INTERVAL_MS = 120; // ~8 FPS - Optimizado para rendemento en dispositivos móbiles
 
 export function useMediaPipeDetection<T>(
   config: DetectionHookConfig<T>
@@ -29,7 +29,14 @@ export function useMediaPipeDetection<T>(
     );
     
     // Create options based on the type of detection
-    const options: any = {
+    const options: {
+      baseOptions: {
+        modelAssetPath: string;
+      };
+      runningMode: 'VIDEO' | 'IMAGE';
+      numHands?: number;
+      outputFaceBlendshapes?: boolean;
+    } = {
       baseOptions: {
         modelAssetPath: config.modelAssetPath,
       },
@@ -59,7 +66,7 @@ export function useMediaPipeDetection<T>(
     let lastVideoTime = -1;
 
     // Use setInterval for throttled, consistent frame rate
-    const intervalId = timerServiceRef.current.setInterval(() => {
+    timerServiceRef.current.setInterval(() => {
       if (!isActiveRef.current || !landmarkerRef.current) return;
       if (video.readyState < 2 || video.videoWidth === 0) return;
 

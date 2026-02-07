@@ -6,7 +6,7 @@ import { useFaceDetection } from './hooks/useFaceDetection';
 type AppState = 'idle' | 'loading' | 'playing';
 type WaveType = OscillatorType;
 
-// Gesture controller to manage gesture detection logic separately from UI
+// Controlador de xestos para xestionar a lóxica de detección de xestos por separado da interface de usuario
 class GestureController {
   private onHandDistance: (normalized: number) => void;
   private onMouthOpen: (normalized: number) => void;
@@ -19,12 +19,12 @@ class GestureController {
     this.onMouthOpen = onMouthOpen;
   }
 
-  // Process hand gesture data
+  // Procesar datos de xesto da man
   handleHandGesture(normalized: number) {
     this.onHandDistance(normalized);
   }
 
-  // Process face gesture data
+  // Procesar datos de xesto da cara
   handleFaceGesture(normalized: number) {
     this.onMouthOpen(normalized);
   }
@@ -94,42 +94,6 @@ export function App() {
     setVolume(0);
   }, [handDetection, faceDetection]);
 
-  const startCamera = async (
-    facingMode: string,
-    videoEl: HTMLVideoElement
-  ): Promise<MediaStream> => {
-    const constraints: MediaStreamConstraints = {
-      video: {
-        facingMode: { ideal: facingMode },
-        width: { ideal: 320 },
-        height: { ideal: 240 },
-        frameRate: { ideal: 15 },
-      },
-      audio: false,
-    };
-
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
-    videoEl.srcObject = stream;
-    await videoEl.play();
-
-    // Wait for video to actually produce frames
-    await new Promise<void>((resolve) => {
-      let attempts = 0;
-      const check = () => {
-        attempts++;
-        if (videoEl.readyState >= 2 && videoEl.videoWidth > 0) {
-          resolve();
-        } else if (attempts > 50) { // Timeout after 5s
-          resolve(); // Resolve anyway, detection will fail gracefully
-        } else {
-          setTimeout(check, 100);
-        }
-      };
-      check();
-    });
-
-    return stream;
-  };
 
   const startTheremin = async () => {
     try {
@@ -143,11 +107,11 @@ export function App() {
         }
         const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         stream.getTracks().forEach(t => t.stop());
-      } catch (err: any) {
+      } catch {
         if (window.self !== window.top) {
-           throw new Error('A. Este theremin no puede acceder a las cámaras dentro de un iframe/embebido. Ábrelo en una pestaña nueva (sin "embed=true").');
+           throw new Error('A. Este theremin non pode acceder ás cámaras dentro dun iframe/inmerso. Ábreo nunha pestana nova (sen "embed=true").');
         } else {
-           throw new Error('B. Permiso de cámara denegado. Se necesita cámara para funcionar.');
+           throw new Error('B. Permiso de cámara denegado. Precísase cámara para funcionar.');
         }
       }
 
@@ -258,7 +222,7 @@ export function App() {
           <div className="w-full h-full flex items-center justify-center">
             <div className="text-center">
               <div className="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-purple-500 mb-2"></div>
-              <p>{loadingMsg || 'Esperando inicio...'}</p>
+              <p>{loadingMsg || 'Agardando inicio...'}</p>
             </div>
           </div>
         )}
@@ -267,17 +231,17 @@ export function App() {
       {/* Status indicators */}
       <div className="flex space-x-4 mb-6">
         <div className={`px-4 py-2 rounded-full ${handDetected ? 'bg-green-600' : 'bg-gray-700'}`}>
-          Mano: {handDetected ? 'Detectada' : 'No detectada'}
+          Man: {handDetected ? 'Detectada' : 'Non detectada'}
         </div>
         <div className={`px-4 py-2 rounded-full ${faceDetected ? 'bg-green-600' : 'bg-gray-700'}`}>
-          Boca: {faceDetected ? 'Abierta' : 'Cerrada'}
+          Boca: {faceDetected ? 'Aberta' : 'Pechada'}
         </div>
       </div>
 
       {/* Pitch and volume visualization */}
       <div className="w-full max-w-md mb-6">
         <div className="mb-2">
-          <label className="block text-sm font-medium mb-1">Tono ({Math.round(pitch * 100)}%)</label>
+          <label className="block text-sm font-medium mb-1">Ton ({Math.round(pitch * 100)}%)</label>
           <div className="h-4 bg-gray-700 rounded-full overflow-hidden">
             <div 
               className="h-full bg-gradient-to-r from-blue-500 to-purple-500"
@@ -286,7 +250,7 @@ export function App() {
           </div>
         </div>
         <div>
-          <label className="block text-sm font-medium mb-1">Volumen ({Math.round(volume * 100)}%)</label>
+          <label className="block text-sm font-medium mb-1">Volume ({Math.round(volume * 100)}%)</label>
           <div className="h-4 bg-gray-700 rounded-full overflow-hidden">
             <div 
               className="h-full bg-gradient-to-r from-green-500 to-yellow-500"
@@ -304,10 +268,10 @@ export function App() {
           className="w-full p-2 mb-4 bg-gray-800 text-white rounded border border-gray-700"
           disabled={state === 'playing'}
         >
-          <option value="sine">Sine</option>
-          <option value="square">Square</option>
-          <option value="sawtooth">Sawtooth</option>
-          <option value="triangle">Triangle</option>
+          <option value="sine">Seno</option>
+          <option value="square">Cadrado</option>
+          <option value="sawtooth">Dente de serra</option>
+          <option value="triangle">Triángulo</option>
         </select>
 
         <button
@@ -318,7 +282,7 @@ export function App() {
               : 'bg-green-500 hover:bg-green-600'
           }`}
         >
-          {state === 'playing' ? 'Detener' : 'Iniciar'}
+          {state === 'playing' ? 'Deter' : 'Iniciar'}
         </button>
 
         {errorMsg && (

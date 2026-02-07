@@ -5,10 +5,10 @@ export function useFaceDetection(
   onMouthOpen: (normalized: number) => void
 ) {
   // Process the detection results and call the callback
-  const handleDetection = useCallback((results: any) => {
+  const handleDetection = useCallback((results: { faceBlendshapes?: Array<{ categories: Array<{ categoryName: string; score: number }> }>; faceLandmarks?: number[][] }) => {
     if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
       const blendshapes = results.faceBlendshapes[0].categories;
-      const jawOpen = blendshapes.find((b: any) => b.categoryName === 'jawOpen');
+      const jawOpen = blendshapes.find((b) => b.categoryName === 'jawOpen');
       if (jawOpen) {
         // jawOpen.score: 0 (closed) to ~0.7+ (wide open)
         // Amplify and clamp

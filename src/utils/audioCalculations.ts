@@ -1,11 +1,11 @@
-// Constants for audio calculations
+// Constantes para cálculos de audio
 export const MIN_FREQ = 130;  // C3
 export const MAX_FREQ = 1047; // C6
 
 /**
- * Calculates the frequency based on a normalized value (0-1)
- * @param normalized - Normalized value between 0 and 1
- * @returns Frequency in Hz
+ * Calcula a frecuencia baseada nun valor normalizado (0-1)
+ * @param normalized - Valor normalizado entre 0 e 1
+ * @returns Frecuencia en Hz
  */
 export function calculateFrequency(normalized: number): number {
   const clamped = Math.max(0, Math.min(1, normalized));
@@ -13,20 +13,20 @@ export function calculateFrequency(normalized: number): number {
 }
 
 /**
- * Calculates the volume based on a normalized value (0-1)
- * @param normalized - Normalized value between 0 and 1
- * @returns Volume level
+ * Calcula o volume baseado nun valor normalizado (0-1)
+ * @param normalized - Valor normalizado entre 0 e 1
+ * @returns Nivel de volume
  */
 export function calculateVolume(normalized: number): number {
   const clamped = Math.max(0, Math.min(1, normalized));
-  // Apply curve for more natural feel
+  // Aplicar curva para unha sensación máis natural
   return clamped * clamped * 0.6;
 }
 
 /**
- * Converts a normalized pitch value to a musical note
- * @param normalized - Normalized value between 0 and 1
- * @returns Musical note as a string (e.g. 'C4')
+ * Converte un valor de ton normalizado a unha nota musical
+ * @param normalized - Valor normalizado entre 0 e 1
+ * @returns Nota musical como unha cadea de texto (ex. 'C4')
  */
 export function getNoteFromPitch(normalized: number): string {
   const freq = calculateFrequency(normalized);

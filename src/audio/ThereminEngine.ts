@@ -26,7 +26,7 @@ export class ThereminEngine {
           if (this.audioCtx && this.audioCtx.state === 'running') {
             resolve();
           } else if (attempts > 30) {
-            reject(new Error('No se pudo iniciar el motor de audio. Asegúrate de interactuar con la pantalla.'));
+            reject(new Error('Non se puido iniciar o motor de audio. Asegúrate de interactuar coa pantalla.'));
           } else {
             setTimeout(check, 100);
           }
