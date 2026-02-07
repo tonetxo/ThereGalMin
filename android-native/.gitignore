@@ -1,0 +1,41 @@
+# Android build outputs
+*.iml
+.gradle/
+.kotlin/
+local.properties
+.idea/
+.DS_Store
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# App build
+app/build/
+app/.cxx/
+app/release/
+
+# NDK
+*.so
+obj/
+
+# Generated files
+*.apk
+*.aab
+*.dex
+*.class
+
+# Keystore
+*.jks
+*.keystore
+
+# Logs
+*.log
+
+# Crashlytics
+crashlytics.properties
+crashlytics-build.properties
+fabric.properties
+
+# Testing
+.gradle-test-kit/

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background_dark">#FF111827</color>
+    <color name="purple_500">#FF8B5CF6</color>
+    <color name="purple_700">#FF7C3AED</color>
+    <color name="green_500">#FF22C55E</color>
+    <color name="green_600">#FF16A34A</color>
+    <color name="red_500">#FFEF4444</color>
+    <color name="red_600">#FFDC2626</color>
+    <color name="gray_700">#FF374151</color>
+    <color name="gray_400">#FF9CA3AF</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

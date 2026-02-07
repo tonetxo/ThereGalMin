@@ -1,0 +1,221 @@
+#include <android/log.h>
+#include <atomic>
+#include <cmath>
+#include <jni.h>
+#include <memory>
+#include <oboe/Oboe.h>
+
+#define LOG_TAG "ThereminAudio"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
+
+// Waveform types matching Kotlin enum
+enum class WaveformType { SINE = 0, SQUARE = 1, SAWTOOTH = 2, TRIANGLE = 3 };
+
+/**
+ * ThereminAudioEngine - Motor de audio de baixa latencia para o theremin.
+ *
+ * Usa Oboe/AAudio para conseguir latencia mínima (~10ms).
+ * O oscilador xera formas de onda en tempo real baseándose
+ * na frecuencia e volume controlados polos xestos.
+ */
+class ThereminAudioEngine : public oboe::AudioStreamCallback {
+public:
+  ThereminAudioEngine() = default;
+  ~ThereminAudioEngine() { stop(); }
+
+  bool start() {
+    oboe::AudioStreamBuilder builder;
+    builder.setDirection(oboe::Direction::Output)
+        ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
+        ->setSharingMode(oboe::SharingMode::Exclusive)
+        ->setFormat(oboe::AudioFormat::Float)
+        ->setChannelCount(oboe::ChannelCount::Mono)
+        ->setSampleRate(44100)
+        ->setCallback(this);
+
+    oboe::Result result = builder.openStream(mStream);
+    if (result != oboe::Result::OK) {
+      LOGE("Failed to open stream: %s", oboe::convertToText(result));
+      return false;
+    }
+
+    mSampleRate = mStream->getSampleRate();
+    mPhaseIncrement = 0.0;
+    mPhase = 0.0;
+
+    result = mStream->requestStart();
+    if (result != oboe::Result::OK) {
+      LOGE("Failed to start stream: %s", oboe::convertToText(result));
+      return false;
+    }
+
+    LOGI("Audio stream started at %d Hz", mSampleRate);
+    mIsRunning = true;
+    return true;
+  }
+
+  void stop() {
+    if (mStream) {
+      mStream->requestStop();
+      mStream->close();
+      mStream.reset();
+    }
+    mIsRunning = false;
+  }
+
+  // Frecuencia: 0.0 (C3 = 130Hz) a 1.0 (C6 = 1047Hz)
+  void setPitch(float normalized) {
+    // Mapeamento exponencial para precisión musical
+    const float minFreq = 130.81f;  // C3
+    const float maxFreq = 1046.50f; // C6
+    float freq = minFreq * std::pow(maxFreq / minFreq, normalized);
+    mTargetFrequency.store(freq, std::memory_order_relaxed);
+  }
+
+  // Volume: 0.0 (silencio) a 1.0 (máximo)
+  void setVolume(float normalized) {
+    // Curva exponencial para control de volume máis natural
+    float vol = normalized * normalized;
+    mTargetVolume.store(vol, std::memory_order_relaxed);
+  }
+
+  void setWaveform(int type) {
+    mWaveformType.store(static_cast<WaveformType>(type),
+                        std::memory_order_relaxed);
+  }
+
+  bool isRunning() const { return mIsRunning; }
+
+private:
+  // Callback de audio - chamado polo sistema a cada buffer
+  oboe::DataCallbackResult onAudioReady(oboe::AudioStream *stream,
+                                        void *audioData,
+                                        int32_t numFrames) override {
+
+    auto *output = static_cast<float *>(audioData);
+
+    // Suavizado de parámetros para evitar clics
+    const float smoothing = 0.001f;
+    float targetFreq = mTargetFrequency.load(std::memory_order_relaxed);
+    float targetVol = mTargetVolume.load(std::memory_order_relaxed);
+    WaveformType waveform = mWaveformType.load(std::memory_order_relaxed);
+
+    for (int i = 0; i < numFrames; i++) {
+      // Suavizado exponencial
+      mCurrentFrequency += (targetFreq - mCurrentFrequency) * smoothing;
+      mCurrentVolume += (targetVol - mCurrentVolume) * smoothing;
+
+      // Calcular incremento de fase
+      mPhaseIncrement = mCurrentFrequency / static_cast<float>(mSampleRate);
+
+      // Xerar mostra segundo tipo de onda
+      float sample = generateSample(waveform);
+
+      // Aplicar volume
+      output[i] = sample * mCurrentVolume * 0.5f; // 0.5 para headroom
+
+      // Avanzar fase
+      mPhase += mPhaseIncrement;
+      if (mPhase >= 1.0)
+        mPhase -= 1.0;
+    }
+
+    return oboe::DataCallbackResult::Continue;
+  }
+
+  // Xera unha mostra segundo o tipo de onda
+  float generateSample(WaveformType type) {
+    switch (type) {
+    case WaveformType::SINE:
+      return std::sin(mPhase * 2.0 * M_PI);
+
+    case WaveformType::SQUARE:
+      return mPhase < 0.5 ? 1.0f : -1.0f;
+
+    case WaveformType::SAWTOOTH:
+      return 2.0f * static_cast<float>(mPhase) - 1.0f;
+
+    case WaveformType::TRIANGLE:
+      if (mPhase < 0.25)
+        return 4.0f * static_cast<float>(mPhase);
+      if (mPhase < 0.75)
+        return 2.0f - 4.0f * static_cast<float>(mPhase);
+      return 4.0f * static_cast<float>(mPhase) - 4.0f;
+
+    default:
+      return 0.0f;
+    }
+  }
+
+  std::shared_ptr<oboe::AudioStream> mStream;
+  int32_t mSampleRate = 44100;
+  bool mIsRunning = false;
+
+  double mPhase = 0.0;
+  double mPhaseIncrement = 0.0;
+
+  std::atomic<float> mTargetFrequency{220.0f};
+  std::atomic<float> mTargetVolume{0.0f};
+  std::atomic<WaveformType> mWaveformType{WaveformType::SINE};
+
+  float mCurrentFrequency = 220.0f;
+  float mCurrentVolume = 0.0f;
+};
+
+// Instancia global do motor
+static ThereminAudioEngine *gEngine = nullptr;
+
+extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_gal_theregalmin_audio_ThereminAudioEngine_nativeStart(JNIEnv *env,
+                                                           jobject thiz) {
+  if (gEngine == nullptr) {
+    gEngine = new ThereminAudioEngine();
+  }
+  return gEngine->start();
+}
+
+JNIEXPORT void JNICALL
+Java_gal_theregalmin_audio_ThereminAudioEngine_nativeStop(JNIEnv *env,
+                                                          jobject thiz) {
+  if (gEngine != nullptr) {
+    gEngine->stop();
+    delete gEngine;
+    gEngine = nullptr;
+  }
+}
+
+JNIEXPORT void JNICALL
+Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetPitch(
+    JNIEnv *env, jobject thiz, jfloat normalized) {
+  if (gEngine != nullptr) {
+    gEngine->setPitch(normalized);
+  }
+}
+
+JNIEXPORT void JNICALL
+Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetVolume(
+    JNIEnv *env, jobject thiz, jfloat normalized) {
+  if (gEngine != nullptr) {
+    gEngine->setVolume(normalized);
+  }
+}
+
+JNIEXPORT void JNICALL
+Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetWaveform(JNIEnv *env,
+                                                                 jobject thiz,
+                                                                 jint type) {
+  if (gEngine != nullptr) {
+    gEngine->setWaveform(type);
+  }
+}
+
+JNIEXPORT jboolean JNICALL
+Java_gal_theregalmin_audio_ThereminAudioEngine_nativeIsRunning(JNIEnv *env,
+                                                               jobject thiz) {
+  return gEngine != nullptr && gEngine->isRunning();
+}
+
+} // extern "C"

@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# Gradle wrapper script for Linux/macOS
+
+DIRNAME="$(dirname "$0")"
+cd "$DIRNAME" || exit
+DIRNAME="$(pwd)"
+APP_HOME="$(cd "$DIRNAME" && pwd)"
+CLASSPATH="$APP_HOME/gradle/wrapper/gradle-wrapper.jar"
+
+exec java -classpath "$CLASSPATH" org.gradle.wrapper.GradleWrapperMain "$@"
