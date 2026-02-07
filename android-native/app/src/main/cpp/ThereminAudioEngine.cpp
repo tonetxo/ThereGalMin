@@ -95,16 +95,20 @@ private:
 
     auto *output = static_cast<float *>(audioData);
 
-    // Suavizado de parámetros para evitar clics
-    const float smoothing = 0.001f;
+    // Suavizado de parámetros para glissando suave
+    // Frecuencia: suavizado rápido para resposta inmediata pero sen saltos
+    // Volume: suavizado máis lento para evitar clics
+    const float freqSmoothing = 0.02f; // Rápido para glissando
+    const float volSmoothing = 0.005f; // Máis lento para evitar clics
+
     float targetFreq = mTargetFrequency.load(std::memory_order_relaxed);
     float targetVol = mTargetVolume.load(std::memory_order_relaxed);
     WaveformType waveform = mWaveformType.load(std::memory_order_relaxed);
 
     for (int i = 0; i < numFrames; i++) {
-      // Suavizado exponencial
-      mCurrentFrequency += (targetFreq - mCurrentFrequency) * smoothing;
-      mCurrentVolume += (targetVol - mCurrentVolume) * smoothing;
+      // Suavizado exponencial por mostra (sample-rate independent feel)
+      mCurrentFrequency += (targetFreq - mCurrentFrequency) * freqSmoothing;
+      mCurrentVolume += (targetVol - mCurrentVolume) * volSmoothing;
 
       // Calcular incremento de fase
       mPhaseIncrement = mCurrentFrequency / static_cast<float>(mSampleRate);

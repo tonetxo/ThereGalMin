@@ -41,7 +41,7 @@ class CameraManager(
     
     companion object {
         private const val TAG = "CameraManager"
-        private const val DETECTION_INTERVAL_MS = 100L // ~10 FPS para conservar batería
+        private const val DETECTION_INTERVAL_MS = 33L // ~30 FPS para resposta rápida
     }
 
     private var lastDetectionTime = 0L

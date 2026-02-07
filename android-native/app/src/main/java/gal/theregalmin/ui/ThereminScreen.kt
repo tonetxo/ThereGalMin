@@ -15,14 +15,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.camera.view.PreviewView
 import gal.theregalmin.R
 import gal.theregalmin.audio.ThereminAudioEngine
-import gal.theregalmin.camera.DualCameraManager
+import gal.theregalmin.camera.CameraManager
 import gal.theregalmin.detection.FaceDetector
 import gal.theregalmin.detection.HandDetector
 import gal.theregalmin.ui.theme.*
@@ -32,7 +31,8 @@ import kotlinx.coroutines.launch
 private const val TAG = "ThereminScreen"
 
 /**
- * Pantalla principal do Theremin con dúas cámaras.
+ * Pantalla principal do Theremin.
+ * Usa cámara frontal para detectar man (ton) e cara (volume) simultaneamente.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,11 +56,8 @@ fun ThereminScreen(
 
     // Referencias aos compoñentes
     val audioEngine = remember { ThereminAudioEngine() }
-    var dualCameraManager by remember { mutableStateOf<DualCameraManager?>(null) }
-    
-    // PreviewViews para ambas cámaras
-    val backPreviewViewRef = remember { mutableStateOf<PreviewView?>(null) }
-    val frontPreviewViewRef = remember { mutableStateOf<PreviewView?>(null) }
+    var cameraManager by remember { mutableStateOf<CameraManager?>(null) }
+    val previewViewRef = remember { mutableStateOf<PreviewView?>(null) }
 
     // Callbacks de detección
     val handDetector = remember {
@@ -79,13 +76,13 @@ fun ThereminScreen(
         }
     }
 
-    // Iniciar theremin con dúas cámaras
-    fun startTheremin(backPreview: PreviewView, frontPreview: PreviewView) {
+    // Iniciar theremin
+    fun startTheremin(previewView: PreviewView) {
         scope.launch {
             try {
                 isLoading = true
                 errorMessage = null
-                Log.d(TAG, "Starting theremin with dual cameras...")
+                Log.d(TAG, "Starting theremin...")
 
                 // 1. Iniciar audio
                 loadingMessage = context.getString(R.string.loading_audio)
@@ -93,34 +90,28 @@ fun ThereminScreen(
                     throw Exception("Error ao iniciar o motor de audio")
                 }
                 audioEngine.setWaveform(selectedWaveform)
-                Log.d(TAG, "Audio started")
 
                 // 2. Iniciar detectores
                 loadingMessage = context.getString(R.string.loading_ai_hands)
                 handDetector.initialize()
-                Log.d(TAG, "Hand detector initialized")
                 
                 loadingMessage = context.getString(R.string.loading_ai_face)
                 faceDetector.initialize()
-                Log.d(TAG, "Face detector initialized")
 
-                // 3. Pequeno delay para asegurar que PreviewViews están listos
-                delay(200)
+                // 3. Pequeno delay para PreviewView
+                delay(100)
 
-                // 4. Iniciar dúas cámaras
+                // 4. Iniciar cámara
                 loadingMessage = context.getString(R.string.loading_camera)
-                Log.d(TAG, "Creating DualCameraManager...")
-                dualCameraManager = DualCameraManager(context, lifecycleOwner, handDetector, faceDetector)
-                
-                Log.d(TAG, "Starting dual cameras...")
-                dualCameraManager?.startCameras(backPreview, frontPreview)
-                Log.d(TAG, "Dual cameras started successfully")
+                cameraManager = CameraManager(context, lifecycleOwner, handDetector, faceDetector)
+                cameraManager?.startCamera(previewView)
 
                 isLoading = false
                 isPlaying = true
+                Log.d(TAG, "Theremin started successfully")
 
             } catch (e: Exception) {
-                Log.e(TAG, "Error starting theremin: ${e.message}", e)
+                Log.e(TAG, "Error: ${e.message}", e)
                 errorMessage = e.message ?: "Erro descoñecido"
                 isLoading = false
                 isPlaying = false
@@ -130,10 +121,9 @@ fun ThereminScreen(
 
     // Deter theremin
     fun stopTheremin() {
-        Log.d(TAG, "Stopping theremin...")
         audioEngine.stop()
-        dualCameraManager?.stopCameras()
-        dualCameraManager = null
+        cameraManager?.stopCamera()
+        cameraManager = null
         handDetector.close()
         faceDetector.close()
         isPlaying = false
@@ -150,11 +140,9 @@ fun ThereminScreen(
         }
     }
 
-    // Limpeza ao saír
+    // Limpeza
     DisposableEffect(Unit) {
-        onDispose {
-            stopTheremin()
-        }
+        onDispose { stopTheremin() }
     }
 
     // UI
@@ -162,7 +150,7 @@ fun ThereminScreen(
         modifier = modifier
             .fillMaxSize()
             .background(BackgroundDark)
-            .padding(12.dp),
+            .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // Título
@@ -173,206 +161,99 @@ fun ThereminScreen(
             color = MaterialTheme.colorScheme.onBackground
         )
         
-        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Controla o son con xestos",
+            fontSize = 14.sp,
+            color = Gray400,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
 
-        // === DÚAS VISTAS DE CÁMARA ===
-        Row(
+        // Vista de cámara
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .weight(1f)
+                .clip(RoundedCornerShape(16.dp))
+                .border(2.dp, Purple500, RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center
         ) {
-            // Cámara traseira (man/ton)
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "📹 Ton (Man)",
-                    fontSize = 12.sp,
-                    color = Blue500,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(2.dp, if (handDetected) Blue500 else Gray700, RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            PreviewView(ctx).also { pv ->
-                                backPreviewViewRef.value = pv
-                                Log.d(TAG, "Back PreviewView created")
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    
-                    if (!isPlaying) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(BackgroundDark.copy(alpha = 0.85f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Cámara\ntraseira",
-                                color = Gray400,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+            AndroidView(
+                factory = { ctx ->
+                    PreviewView(ctx).also { pv ->
+                        pv.scaleX = -1f // Espellar
+                        previewViewRef.value = pv
                     }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                ProgressBar(
-                    progress = pitch,
-                    gradient = listOf(Blue500, Purple500)
-                )
-                Text(
-                    text = "${(pitch * 100).toInt()}%",
-                    fontSize = 11.sp,
-                    color = if (handDetected) Blue500 else Gray400
-                )
-            }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
             
-            // Cámara dianteira (cara/volume)
-            Column(
-                modifier = Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "🎤 Volume (Boca)",
-                    fontSize = 12.sp,
-                    color = Green500,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(4.dp))
+            if (!isPlaying) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .border(2.dp, if (faceDetected) Green500 else Gray700, RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface),
+                        .fillMaxSize()
+                        .background(BackgroundDark.copy(alpha = 0.9f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            PreviewView(ctx).also { pv ->
-                                pv.scaleX = -1f // Espellar cámara frontal
-                                frontPreviewViewRef.value = pv
-                                Log.d(TAG, "Front PreviewView created")
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    
-                    if (!isPlaying) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(BackgroundDark.copy(alpha = 0.85f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Cámara\ndianteira",
-                                color = Gray400,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center
-                            )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (isLoading) {
+                            CircularProgressIndicator(color = Purple500)
+                            Spacer(modifier = Modifier.height(8.dp))
                         }
+                        Text(
+                            text = if (isLoading) loadingMessage else "Preme Iniciar",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 16.sp
+                        )
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                ProgressBar(
-                    progress = volume,
-                    gradient = listOf(Green500, Yellow500)
-                )
-                Text(
-                    text = "${(volume * 100).toInt()}%",
-                    fontSize = 11.sp,
-                    color = if (faceDetected) Green500 else Gray400
-                )
             }
         }
         
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // Indicadores de estado
+        // Indicadores
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            StatusChip(
-                text = if (handDetected) "✋ Man" else "✋ —",
-                isActive = handDetected
-            )
-            StatusChip(
-                text = if (faceDetected) "👄 Aberta" else "👄 Pechada",
-                isActive = faceDetected
-            )
+            StatusChip(text = if (handDetected) "✋ Man" else "✋ —", isActive = handDetected)
+            StatusChip(text = if (faceDetected) "👄 Aberta" else "👄 Pechada", isActive = faceDetected)
         }
         
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // Selector de forma de onda
-        WaveformSelector(
-            selected = selectedWaveform,
-            onSelect = { selectedWaveform = it },
-            enabled = !isPlaying
-        )
-        
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Estado de carga
-        if (isLoading) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                modifier = Modifier.padding(8.dp)
-            ) {
-                CircularProgressIndicator(
-                    color = Purple500,
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = loadingMessage,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+        // Barras de control
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ton", fontSize = 14.sp, color = Blue500, modifier = Modifier.width(60.dp))
+                ProgressBar(progress = pitch, gradient = listOf(Blue500, Purple500), modifier = Modifier.weight(1f))
+                Text("${(pitch * 100).toInt()}%", fontSize = 12.sp, color = Gray400, modifier = Modifier.width(40.dp))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Vol", fontSize = 14.sp, color = Green500, modifier = Modifier.width(60.dp))
+                ProgressBar(progress = volume, gradient = listOf(Green500, Yellow500), modifier = Modifier.weight(1f))
+                Text("${(volume * 100).toInt()}%", fontSize = 12.sp, color = Gray400, modifier = Modifier.width(40.dp))
             }
         }
+        
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // Botón principal
+        // Selector de onda
+        WaveformSelector(selected = selectedWaveform, onSelect = { selectedWaveform = it }, enabled = !isPlaying)
+        
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Botón
         Button(
             onClick = { 
-                if (isPlaying) {
-                    stopTheremin()
-                } else {
-                    val backPv = backPreviewViewRef.value
-                    val frontPv = frontPreviewViewRef.value
-                    if (backPv != null && frontPv != null) {
-                        startTheremin(backPv, frontPv)
-                    } else {
-                        errorMessage = "PreviewViews non están listos"
-                    }
-                }
+                if (isPlaying) stopTheremin() 
+                else previewViewRef.value?.let { startTheremin(it) }
             },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
             shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (isPlaying) Red500 else Green500
-            ),
+            colors = ButtonDefaults.buttonColors(containerColor = if (isPlaying) Red500 else Green500),
             enabled = !isLoading
         ) {
             Text(
@@ -382,113 +263,51 @@ fun ThereminScreen(
             )
         }
 
-        // Mensaxe de erro
+        // Erro
         errorMessage?.let { error ->
             Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                color = Red500.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = error,
-                    color = Red500,
-                    modifier = Modifier.padding(8.dp),
-                    fontSize = 12.sp
-                )
-            }
+            Text(text = error, color = Red500, fontSize = 12.sp)
         }
     }
 }
 
 @Composable
 fun StatusChip(text: String, isActive: Boolean) {
-    Surface(
-        shape = CircleShape,
-        color = if (isActive) Green600 else Gray700
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 13.sp
-        )
+    Surface(shape = CircleShape, color = if (isActive) Green600 else Gray700) {
+        Text(text = text, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 
+             color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
     }
 }
 
 @Composable
-fun ProgressBar(progress: Float, gradient: List<androidx.compose.ui.graphics.Color>) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(10.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(Gray700)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .background(Brush.horizontalGradient(gradient))
-        )
+fun ProgressBar(progress: Float, gradient: List<androidx.compose.ui.graphics.Color>, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.height(12.dp).clip(RoundedCornerShape(6.dp)).background(Gray700)) {
+        Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f))
+            .background(Brush.horizontalGradient(gradient)))
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WaveformSelector(
-    selected: ThereminAudioEngine.WaveformType,
-    onSelect: (ThereminAudioEngine.WaveformType) -> Unit,
-    enabled: Boolean
-) {
+fun WaveformSelector(selected: ThereminAudioEngine.WaveformType, onSelect: (ThereminAudioEngine.WaveformType) -> Unit, enabled: Boolean) {
     var expanded by remember { mutableStateOf(false) }
+    val labels = mapOf(
+        ThereminAudioEngine.WaveformType.SINE to "〰 Seno",
+        ThereminAudioEngine.WaveformType.SQUARE to "⬛ Cadrado",
+        ThereminAudioEngine.WaveformType.SAWTOOTH to "📐 Serra",
+        ThereminAudioEngine.WaveformType.TRIANGLE to "△ Triángulo"
+    )
     
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { if (enabled) expanded = it },
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = it }) {
         OutlinedTextField(
-            value = when (selected) {
-                ThereminAudioEngine.WaveformType.SINE -> "〰 Seno"
-                ThereminAudioEngine.WaveformType.SQUARE -> "⬛ Cadrado"
-                ThereminAudioEngine.WaveformType.SAWTOOTH -> "📐 Dente de serra"
-                ThereminAudioEngine.WaveformType.TRIANGLE -> "△ Triángulo"
-            },
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
+            value = labels[selected] ?: "", onValueChange = {}, readOnly = true, enabled = enabled,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .menuAnchor()
-                .fillMaxWidth(),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Purple500,
-                unfocusedBorderColor = Gray700
-            )
+            modifier = Modifier.menuAnchor().fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Purple500, unfocusedBorderColor = Gray700)
         )
-        
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false }
-        ) {
-            ThereminAudioEngine.WaveformType.entries.forEach { waveform ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            when (waveform) {
-                                ThereminAudioEngine.WaveformType.SINE -> "〰 Seno"
-                                ThereminAudioEngine.WaveformType.SQUARE -> "⬛ Cadrado"
-                                ThereminAudioEngine.WaveformType.SAWTOOTH -> "📐 Dente de serra"
-                                ThereminAudioEngine.WaveformType.TRIANGLE -> "△ Triángulo"
-                            }
-                        )
-                    },
-                    onClick = {
-                        onSelect(waveform)
-                        expanded = false
-                    }
-                )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            labels.forEach { (waveform, label) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { onSelect(waveform); expanded = false })
             }
         }
     }
