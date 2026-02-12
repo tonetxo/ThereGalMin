@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -25,7 +26,7 @@ class FaceDetector(
 ) {
     private var faceLandmarker: FaceLandmarker? = null
     // Scope ligado ao ciclo de vida do detector (cancelable en close())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scope: CoroutineScope? = null
 
     companion object {
         private const val TAG = "FaceDetector"
@@ -40,6 +41,10 @@ class FaceDetector(
      * Inicializa o modelo de detección facial.
      */
     suspend fun initialize() {
+        if (scope == null || !scope!!.isActive) {
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        }
+        
         val baseOptions = BaseOptions.builder()
             .setModelAssetPath("face_landmarker.task")
             .build()
@@ -82,7 +87,7 @@ class FaceDetector(
             if (jawOpen != null) {
                 val normalized = (jawOpen.score() * JAW_OPEN_AMPLIFIER).coerceIn(0f, 1f)
                 
-                scope.launch(Dispatchers.Main) {
+                scope?.launch(Dispatchers.Main) {
                     onMouthOpen(normalized)
                 }
             }
@@ -94,7 +99,7 @@ class FaceDetector(
             val mouthGap = kotlin.math.abs(lowerLip.y() - upperLip.y())
             val normalized = ((mouthGap - MOUTH_GAP_MIN) / MOUTH_GAP_RANGE).coerceIn(0f, 1f)
             
-            scope.launch(Dispatchers.Main) {
+            scope?.launch(Dispatchers.Main) {
                 onMouthOpen(normalized)
             }
         }
@@ -104,7 +109,8 @@ class FaceDetector(
      * Libera recursos e cancela coroutines pendentes.
      */
     fun close() {
-        scope.cancel()
+        scope?.cancel()
+        scope = null
         faceLandmarker?.close()
         faceLandmarker = null
     }

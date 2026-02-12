@@ -13,6 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -23,9 +26,9 @@ import androidx.camera.view.PreviewView
 import gal.theregalmin.R
 import gal.theregalmin.audio.ThereminAudioEngine
 import gal.theregalmin.camera.CameraManager
-import gal.theregalmin.detection.FaceDetector
 import gal.theregalmin.detection.HandDetector
 import gal.theregalmin.ui.theme.*
+import gal.theregalmin.utils.OneEuroFilter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -62,24 +65,31 @@ fun ThereminScreen(
 
     var handBoundingBox by remember { mutableStateOf<android.graphics.RectF?>(null) }
 
+    // Filtros de suavizado (One Euro Filter)
+    val pitchFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.007f, dCutoff = 1.0f) }
+    val volumeFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.007f, dCutoff = 1.0f) }
+
     // Callbacks de detección
     val handDetector = remember {
-        HandDetector(context) { normalized, rect ->
-            pitch = pitch + (normalized - pitch) * 0.3f
+        HandDetector(context) { normalizedSize, rect ->
+            // Pitch: Baseado no tamaño (distancia) - xa normalizado en HandDetector
+            val filteredPitch = pitchFilter.filter(normalizedSize)
+            pitch = filteredPitch
+            
+            // Volume: Baseado na altura (Y) - rect.centerY()
+            // Invertemos Y porque 0 é arriba e 1 é abaixo, e queremos 1 arriba (Volume alto)
+            val rawVolume = 1.0f - rect.centerY()
+            val filteredVolume = volumeFilter.filter(rawVolume)
+            volume = filteredVolume.coerceIn(0f, 1f)
+            
             handDetected = true
             handBoundingBox = rect
+            
             audioEngine.setPitch(pitch)
-        }
-    }
-    
-    val faceDetector = remember {
-        FaceDetector(context) { normalized ->
-            volume = volume + (normalized - volume) * 0.3f
-            faceDetected = normalized > 0.1f
             audioEngine.setVolume(volume)
         }
     }
-
+    
     // Iniciar theremin
     fun startTheremin(previewView: PreviewView) {
         scope.launch {
@@ -95,19 +105,17 @@ fun ThereminScreen(
                 }
                 audioEngine.setWaveform(selectedWaveform)
 
-                // 2. Iniciar detectores
+                // 2. Iniciar detector
                 loadingMessage = context.getString(R.string.loading_ai_hands)
                 handDetector.initialize()
                 
-                loadingMessage = context.getString(R.string.loading_ai_face)
-                faceDetector.initialize()
-
                 // 3. Pequeno delay para PreviewView
                 delay(100)
 
                 // 4. Iniciar cámara
                 loadingMessage = context.getString(R.string.loading_camera)
-                cameraManager = CameraManager(context, lifecycleOwner, handDetector, faceDetector)
+                // Agora só pasamos o handDetector
+                cameraManager = CameraManager(context, lifecycleOwner, handDetector)
                 cameraManager?.startCamera(previewView)
 
                 isLoading = false
@@ -128,13 +136,11 @@ fun ThereminScreen(
         audioEngine.stop()
         cameraManager?.stopCamera()
         cameraManager = null
-        handDetector.close()
-        faceDetector.close()
+        handDetector.close() // Só pechamos o de mans
         isPlaying = false
         pitch = 0f
         volume = 0f
         handDetected = false
-        faceDetected = false
     }
 
     // Actualizar forma de onda
@@ -166,7 +172,7 @@ fun ThereminScreen(
         )
         
         Text(
-            text = "Controla o son con xestos",
+            text = "✋ Control total coa man (Distancia=Ton, Altura=Volume)",
             fontSize = 14.sp,
             color = Gray400,
             modifier = Modifier.padding(bottom = 12.dp)
@@ -248,6 +254,48 @@ fun ThereminScreen(
                         )
                     }
                 }
+            } else {
+                // Zoom Slider (só visible cando está reproducindo)
+                var zoomLevel by remember { mutableFloatStateOf(0f) }
+                
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Zoom", color = Color.White, fontSize = 12.sp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(60.dp)
+                                .height(300.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Slider(
+                                value = zoomLevel,
+                                onValueChange = { 
+                                    zoomLevel = it
+                                    cameraManager?.setZoom(it)
+                                },
+                                valueRange = 0f..1f,
+                                modifier = Modifier
+                                    .requiredWidth(300.dp) // Lonxitude lóxica (Horizontal)
+                                    .requiredHeight(60.dp) // Grosor lóxico (Vertical)
+                                    .graphicsLayer {
+                                        rotationZ = 270f
+                                        transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    },
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Purple500,
+                                    activeTrackColor = Purple500,
+                                    inactiveTrackColor = Gray700
+                                )
+                            )
+                        }
+                    }
+                }
             }
         }
         
@@ -256,10 +304,9 @@ fun ThereminScreen(
         // Indicadores
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
+            horizontalArrangement = Arrangement.Center
         ) {
-            StatusChip(text = if (handDetected) "✋ Man" else "✋ —", isActive = handDetected)
-            StatusChip(text = if (faceDetected) "👄 Aberta" else "👄 Pechada", isActive = faceDetected)
+            StatusChip(text = if (handDetected) "✋ Man Detectada" else "✋ Buscando...", isActive = handDetected)
         }
         
         Spacer(modifier = Modifier.height(16.dp))

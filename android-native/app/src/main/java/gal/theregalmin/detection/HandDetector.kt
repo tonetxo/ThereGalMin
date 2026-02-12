@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.sqrt
 
@@ -22,11 +23,11 @@ import kotlin.math.sqrt
  */
 class HandDetector(
     private val context: Context,
-    private val onHandDistance: (Float, android.graphics.RectF?) -> Unit
+    private val onHandDistance: (Float, android.graphics.RectF) -> Unit
 ) {
     private var handLandmarker: HandLandmarker? = null
     // Scope ligado ao ciclo de vida do detector (cancelable en close())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scope: CoroutineScope? = null
 
     companion object {
         private const val TAG = "HandDetector"
@@ -39,6 +40,10 @@ class HandDetector(
      * Inicializa o modelo de detección de mans.
      */
     suspend fun initialize() {
+        if (scope == null || !scope!!.isActive) {
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        }
+        
         val baseOptions = BaseOptions.builder()
             .setModelAssetPath("hand_landmarker.task")
             .build()
@@ -94,7 +99,7 @@ class HandDetector(
             // Un pouco de marxe
             val rect = android.graphics.RectF(minX, minY, maxX, maxY)
 
-            scope.launch(Dispatchers.Main) {
+            scope?.launch(Dispatchers.Main) {
                 onHandDistance(normalized, rect)
             }
         }
@@ -104,7 +109,8 @@ class HandDetector(
      * Libera recursos e cancela coroutines pendentes.
      */
     fun close() {
-        scope.cancel()
+        scope?.cancel()
+        scope = null
         handLandmarker?.close()
         handLandmarker = null
     }
