@@ -57,6 +57,8 @@ fun ThereminScreen(
     var faceDetected by remember { mutableStateOf(false) }
     var selectedWaveform by remember { mutableStateOf(ThereminAudioEngine.WaveformType.SINE) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isQuantized by remember { mutableStateOf(false) }
+    var zoomLevel by remember { mutableFloatStateOf(0f) }
 
     // Referencias aos compoñentes
     val audioEngine = remember { ThereminAudioEngine() }
@@ -66,27 +68,50 @@ fun ThereminScreen(
     var handBoundingBox by remember { mutableStateOf<android.graphics.RectF?>(null) }
 
     // Filtros de suavizado (One Euro Filter)
-    val pitchFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.007f, dCutoff = 1.0f) }
-    val volumeFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.007f, dCutoff = 1.0f) }
+    // Aumentamos beta para maior resposta (menos lag), aínda que con algo máis de jitter
+    val pitchFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.05f, dCutoff = 1.0f) }
+    val volumeFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.05f, dCutoff = 1.0f) }
 
     // Callbacks de detección
     val handDetector = remember {
         HandDetector(context) { normalizedSize, rect ->
-            // Pitch: Baseado no tamaño (distancia) - xa normalizado en HandDetector
-            val filteredPitch = pitchFilter.filter(normalizedSize)
-            pitch = filteredPitch
-            
-            // Volume: Baseado na altura (Y) - rect.centerY()
-            // Invertemos Y porque 0 é arriba e 1 é abaixo, e queremos 1 arriba (Volume alto)
-            val rawVolume = 1.0f - rect.centerY()
-            val filteredVolume = volumeFilter.filter(rawVolume)
-            volume = filteredVolume.coerceIn(0f, 1f)
-            
-            handDetected = true
-            handBoundingBox = rect
-            
-            audioEngine.setPitch(pitch)
-            audioEngine.setVolume(volume)
+            if (normalizedSize != null && rect != null) {
+                // Pitch: Baseado no tamaño (distancia)
+                var targetPitch = pitchFilter.filter(normalizedSize)
+                
+                // Lóxica de Cuantización
+                if (isQuantized) {
+                    // 3 octavas = 36 semitonos
+                    // Multiplicamos por 36, redondeamos, e dividimos
+                    targetPitch = kotlin.math.round(targetPitch * 36) / 36f
+                }
+                
+                pitch = targetPitch
+                
+                // Volume: Baseado na altura (Y) - rect.centerY()
+                // 0 (Top) -> Volume 1.0
+                // 1 (Bottom) -> Volume 0.0
+                val rawVolume = 1.0f - rect.centerY()
+                val filteredVolume = volumeFilter.filter(rawVolume)
+                volume = filteredVolume.coerceIn(0f, 1f)
+                
+                handDetected = true
+                handBoundingBox = rect
+                
+                audioEngine.setPitch(pitch)
+                audioEngine.setVolume(volume)
+            } else {
+                // Sen man: Silencio
+                handDetected = false
+                handBoundingBox = null
+                
+                // Forzamos volume a 0
+                volume = 0f
+                audioEngine.setVolume(0f)
+                
+                // Reiniciamos filtros para evitar "arrastre" ao volver detectar
+                // (Opcional, pero recomendable se hai moito salto)
+            }
         }
     }
     
@@ -254,59 +279,32 @@ fun ThereminScreen(
                         )
                     }
                 }
-            } else {
-                // Zoom Slider (só visible cando está reproducindo)
-                var zoomLevel by remember { mutableFloatStateOf(0f) }
-                
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Zoom", color = Color.White, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(60.dp)
-                                .height(300.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Slider(
-                                value = zoomLevel,
-                                onValueChange = { 
-                                    zoomLevel = it
-                                    cameraManager?.setZoom(it)
-                                },
-                                valueRange = 0f..1f,
-                                modifier = Modifier
-                                    .requiredWidth(300.dp) // Lonxitude lóxica (Horizontal)
-                                    .requiredHeight(60.dp) // Grosor lóxico (Vertical)
-                                    .graphicsLayer {
-                                        rotationZ = 270f
-                                        transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                    },
-                                colors = SliderDefaults.colors(
-                                    thumbColor = Purple500,
-                                    activeTrackColor = Purple500,
-                                    inactiveTrackColor = Gray700
-                                )
-                            )
-                        }
-                    }
-                }
             }
         }
         
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Indicadores
+        // Indicadores e Controis: ZOOM
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            StatusChip(text = if (handDetected) "✋ Man Detectada" else "✋ Buscando...", isActive = handDetected)
+            Text("Zoom", fontSize = 14.sp, color = Color.White, modifier = Modifier.width(60.dp))
+            Slider(
+                value = zoomLevel,
+                onValueChange = { 
+                    zoomLevel = it
+                    cameraManager?.setZoom(it)
+                },
+                valueRange = 0f..1f,
+                modifier = Modifier.weight(1f),
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = Color.White,
+                    inactiveTrackColor = Gray700
+                )
+            )
+            Text("${(zoomLevel * 100).toInt()}%", fontSize = 12.sp, color = Gray400, modifier = Modifier.width(40.dp))
         }
         
         Spacer(modifier = Modifier.height(16.dp))
@@ -324,6 +322,13 @@ fun ThereminScreen(
                 ProgressBar(progress = volume, gradient = listOf(Green500, Yellow500), modifier = Modifier.weight(1f))
                 Text("${(volume * 100).toInt()}%", fontSize = 12.sp, color = Gray400, modifier = Modifier.width(40.dp))
             }
+            
+            // Botón de Cuantización
+            QuantizeButton(
+                isQuantized = isQuantized,
+                onToggle = { isQuantized = it },
+                enabled = !isLoading
+            )
         }
         
         Spacer(modifier = Modifier.height(16.dp))
@@ -350,12 +355,31 @@ fun ThereminScreen(
                 fontWeight = FontWeight.Bold
             )
         }
-
         // Erro
         errorMessage?.let { error ->
             Spacer(modifier = Modifier.height(8.dp))
             Text(text = error, color = Red500, fontSize = 12.sp)
         }
+    }
+}
+
+@Composable
+fun QuantizeButton(isQuantized: Boolean, onToggle: (Boolean) -> Unit, enabled: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = 8.dp)
+    ) {
+        Text("Cuantizar", color = if (enabled) MaterialTheme.colorScheme.onBackground else Gray400, fontSize = 14.sp)
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = isQuantized,
+            onCheckedChange = onToggle,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Purple500,
+                checkedTrackColor = Purple500.copy(alpha = 0.5f)
+            )
+        )
     }
 }
 
