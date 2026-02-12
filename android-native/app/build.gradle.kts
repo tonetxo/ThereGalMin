@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "gal.theregalmin"
     compileSdk = 35
-    ndkVersion = "25.1.8937393"
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
         applicationId = "gal.theregalmin"
@@ -23,6 +23,9 @@ android {
             cmake {
                 cppFlags += "-std=c++17"
                 arguments += "-DANDROID_STL=c++_shared"
+                // Aliñamento de 16 KB para Android 15+
+                cppFlags += "-falign-functions=16"
+                arguments += "-DANDROID_LINKER_FLAGS=-Wl,-z,max-page-size=16384"
             }
         }
         
@@ -88,7 +91,7 @@ dependencies {
     implementation("androidx.camera:camera-extensions:$cameraxVersion")
 
     // MediaPipe - Detección de mans e cara
-    implementation("com.google.mediapipe:tasks-vision:0.10.14")
+    implementation("com.google.mediapipe:tasks-vision:0.10.21")
 
     // Permissions
     implementation("com.google.accompanist:accompanist-permissions:0.34.0")

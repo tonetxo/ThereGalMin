@@ -31,3 +31,10 @@ target_compile_options(
     -Werror
     -O3
 )
+
+# Reforzar aliñamento de 16 KB no enlace
+target_link_options(
+    theregalmin_audio
+    PRIVATE
+    "LINKER:-z,max-page-size=16384"
+)

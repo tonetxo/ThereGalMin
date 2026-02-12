@@ -88,10 +88,10 @@ fun ThereminScreen(
                 
                 pitch = targetPitch
                 
-                // Volume: Baseado na altura (Y) - rect.centerY()
-                // 0 (Top) -> Volume 1.0
-                // 1 (Bottom) -> Volume 0.0
-                val rawVolume = 1.0f - rect.centerY()
+                // Volume: Eixo Y da pantalla = Eixo X do modelo (rotación 90° CW)
+                // centerX() baixo (man arriba) -> Volume alto
+                // centerX() alto (man abaixo) -> Volume baixo
+                val rawVolume = 1.0f - rect.centerX()
                 val filteredVolume = volumeFilter.filter(rawVolume)
                 volume = filteredVolume.coerceIn(0f, 1f)
                 
@@ -142,6 +142,7 @@ fun ThereminScreen(
                 // Agora só pasamos o handDetector
                 cameraManager = CameraManager(context, lifecycleOwner, handDetector)
                 cameraManager?.startCamera(previewView)
+                cameraManager?.setZoom(zoomLevel) // Sincronizar co slider (0 = gran angular)
 
                 isLoading = false
                 isPlaying = true
@@ -227,19 +228,11 @@ fun ThereminScreen(
             // Overlay de detección de mans (Canvas)
             if (handDetected && handBoundingBox != null) {
                 val box = handBoundingBox!!
+                // Cor dinámica: Azul (vol=0) -> Vermello (vol=1)
+                val boxColor = androidx.compose.ui.graphics.lerp(Blue500, Red500, volume)
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Mapear coordenadas normalizadas ao tamaño do Canvas
-                    // Corrección de rotación: O modelo ve a imaxe xirada 90 graos CW
-                    // Transformación:
-                    // new_x = 1 - old_y
-                    // new_y = old_x
-                    
                     val cvWidth = size.width
                     val cvHeight = size.height
-                    
-                    // As rect coords son normalizadas [0,1]
-                    // box.left = minX, box.right = maxX
-                    // box.top = minY, box.bottom = maxY
                     
                     // X axis (Screen) <- Inverted Y axis (Model)
                     val left = (1f - box.bottom) * cvWidth
@@ -249,9 +242,9 @@ fun ThereminScreen(
                     val top = box.left * cvHeight
                     val bottom = box.right * cvHeight
                     
-                    // Debuxar recadro
+                    // Debuxar recadro con cor dinámica
                     drawRoundRect(
-                        color = Blue500,
+                        color = boxColor,
                         topLeft = androidx.compose.ui.geometry.Offset(left, top),
                         size = androidx.compose.ui.geometry.Size(right - left, bottom - top),
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f, 16f),
