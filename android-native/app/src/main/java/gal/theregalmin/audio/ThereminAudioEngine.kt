@@ -53,6 +53,12 @@ class ThereminAudioEngine {
     fun setWaveform(type: WaveformType) = nativeSetWaveform(type.value)
 
     /**
+     * Establece a intensidade do vibrato.
+     * @param normalized Valor normalizado de 0.0 (sen vibrato) a 1.0 (vibrato máximo)
+     */
+    fun setVibrato(normalized: Float) = nativeSetVibrato(normalized)
+
+    /**
      * Comproba se o motor está en execución.
      */
     fun isRunning(): Boolean = nativeIsRunning()
@@ -62,6 +68,7 @@ class ThereminAudioEngine {
     private external fun nativeStop()
     private external fun nativeSetPitch(normalized: Float)
     private external fun nativeSetVolume(normalized: Float)
+    private external fun nativeSetVibrato(normalized: Float)
     private external fun nativeSetWaveform(type: Int)
     private external fun nativeIsRunning(): Boolean
 }

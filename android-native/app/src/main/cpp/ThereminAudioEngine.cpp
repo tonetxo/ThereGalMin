@@ -43,6 +43,9 @@ public:
     mSampleRate = mStream->getSampleRate();
     mPhaseIncrement = 0.0;
     mPhase = 0.0;
+    mLFOPhase = 0.0;
+    // LFO a 6Hz: (2 * PI * 6) / SampleRate
+    mLFOPhaseIncrement = (2.0 * M_PI * 6.0) / static_cast<double>(mSampleRate);
 
     result = mStream->requestStart();
     if (result != oboe::Result::OK) {
@@ -80,6 +83,11 @@ public:
     mTargetVolume.store(vol, std::memory_order_relaxed);
   }
 
+  // Vibrato: 0.0 (nada) a 1.0 (máximo)
+  void setVibrato(float normalized) {
+    mTargetVibratoDepth.store(normalized, std::memory_order_relaxed);
+  }
+
   void setWaveform(int type) {
     mWaveformType.store(static_cast<WaveformType>(type),
                         std::memory_order_relaxed);
@@ -104,21 +112,34 @@ private:
     const float freqSmoothing =
         1.0f - std::exp(-2.0f * static_cast<float>(M_PI) * 15.0f / sr);
 
-    // Volume: 8.0f para resposta rápida sen clicks
     const float volSmoothing =
         1.0f - std::exp(-2.0f * static_cast<float>(M_PI) * 8.0f / sr);
 
+    // Vibrato: Suavizado rápido (30Hz) para cambios naturais
+    const float vibSmoothing =
+        1.0f - std::exp(-2.0f * static_cast<float>(M_PI) * 30.0f / sr);
+
     float targetFreq = mTargetFrequency.load(std::memory_order_relaxed);
     float targetVol = mTargetVolume.load(std::memory_order_relaxed);
+    float targetVib = mTargetVibratoDepth.load(std::memory_order_relaxed);
     WaveformType waveform = mWaveformType.load(std::memory_order_relaxed);
 
     for (int i = 0; i < numFrames; i++) {
       // Suavizado exponencial por mostra
       mCurrentFrequency += (targetFreq - mCurrentFrequency) * freqSmoothing;
       mCurrentVolume += (targetVol - mCurrentVolume) * volSmoothing;
+      mCurrentVibratoDepth += (targetVib - mCurrentVibratoDepth) * vibSmoothing;
 
-      // Calcular incremento de fase
-      mPhaseIncrement = mCurrentFrequency / static_cast<float>(mSampleRate);
+      // Calcular LFO (Seno para vibrato)
+      float lfo = std::sin(mLFOPhase);
+
+      // Aplicar vibrato á frecuencia base
+      // Max depth: +/- 0.3 semitonos -> factor ~0.017
+      float vibratoFactor = 1.0f + (lfo * 0.017f * mCurrentVibratoDepth);
+      float modulatedFreq = mCurrentFrequency * vibratoFactor;
+
+      // Calcular incremento de fase con frecuencia modulada
+      mPhaseIncrement = modulatedFreq / static_cast<float>(mSampleRate);
 
       // Xerar mostra segundo tipo de onda
       float sample = generateSample(waveform);
@@ -126,10 +147,16 @@ private:
       // Aplicar volume
       output[i] = sample * mCurrentVolume * 0.5f; // 0.5 para headroom
 
-      // Avanzar fase
+      // Avanzar fase (Audio)
       mPhase += mPhaseIncrement;
       if (mPhase >= 1.0)
         mPhase -= 1.0;
+
+      // Avanzar fase (LFO)
+      mLFOPhase += mLFOPhaseIncrement;
+      if (mLFOPhase >= 2.0 * M_PI) {
+        mLFOPhase -= 2.0 * M_PI;
+      }
     }
 
     return oboe::DataCallbackResult::Continue;
@@ -166,12 +193,17 @@ private:
   double mPhase = 0.0;
   double mPhaseIncrement = 0.0;
 
+  double mLFOPhase = 0.0;
+  double mLFOPhaseIncrement = 0.0;
+
   std::atomic<float> mTargetFrequency{220.0f};
   std::atomic<float> mTargetVolume{0.0f};
+  std::atomic<float> mTargetVibratoDepth{0.0f};
   std::atomic<WaveformType> mWaveformType{WaveformType::SINE};
 
   float mCurrentFrequency = 220.0f;
   float mCurrentVolume = 0.0f;
+  float mCurrentVibratoDepth = 0.0f;
 };
 
 // Instancia global do motor (unique_ptr para evitar fugas de memoria)
@@ -210,6 +242,14 @@ Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetVolume(
     JNIEnv *env, jobject thiz, jfloat normalized) {
   if (gEngine) {
     gEngine->setVolume(normalized);
+  }
+}
+
+JNIEXPORT void JNICALL
+Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetVibrato(
+    JNIEnv *env, jobject thiz, jfloat normalized) {
+  if (gEngine) {
+    gEngine->setVibrato(normalized);
   }
 }
 

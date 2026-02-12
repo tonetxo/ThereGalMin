@@ -57,7 +57,7 @@ fun ThereminScreen(
     var faceDetected by remember { mutableStateOf(false) }
     var selectedWaveform by remember { mutableStateOf(ThereminAudioEngine.WaveformType.SINE) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var isQuantized by remember { mutableStateOf(false) }
+    var quantizationAmount by remember { mutableFloatStateOf(0f) }
     var selectedScale by remember { mutableStateOf(MusicalScale.CHROMATIC) }
     var zoomLevel by remember { mutableFloatStateOf(0f) }
 
@@ -81,9 +81,11 @@ fun ThereminScreen(
                 // Pitch: Baseado no tamaño (distancia)
                 var targetPitch = pitchFilter.filter(normalizedSize)
                 
-                // Lóxica de Cuantización por escala
-                if (isQuantized) {
-                    targetPitch = quantizeToScale(targetPitch, selectedScale)
+                // Lóxica de Cuantización por escala (Interpolación lineal)
+                if (quantizationAmount > 0f) {
+                    val quantized = quantizeToScale(targetPitch, selectedScale)
+                    // Interpolamos entre o pitch orixinal e o cuantizado segundo a cantidade
+                    targetPitch = targetPitch + (quantized - targetPitch) * quantizationAmount
                 }
                 
                 pitch = targetPitch
@@ -95,19 +97,28 @@ fun ThereminScreen(
                 val filteredVolume = volumeFilter.filter(rawVolume)
                 volume = filteredVolume.coerceIn(0f, 1f)
                 
+                
                 handDetected = true
                 handBoundingBox = rect
                 
                 audioEngine.setPitch(pitch)
                 audioEngine.setVolume(volume)
+
+                // Vibrato: Eixo X da pantalla = Eixo Y do modelo (invertido)
+                // Esquerda (Y=1) -> Vibrato 0
+                // Dereita (Y=0) -> Vibrato 1
+                val vibrato = (1.0f - rect.centerY()).coerceIn(0f, 1f)
+                audioEngine.setVibrato(vibrato)
+
             } else {
                 // Sen man: Silencio
                 handDetected = false
                 handBoundingBox = null
                 
-                // Forzamos volume a 0
+                // Forzamos volume e vibrato a 0
                 volume = 0f
                 audioEngine.setVolume(0f)
+                audioEngine.setVibrato(0f)
                 
                 // Reiniciamos filtros para evitar "arrastre" ao volver detectar
                 // (Opcional, pero recomendable se hai moito salto)
@@ -316,12 +327,25 @@ fun ThereminScreen(
                 Text("${(volume * 100).toInt()}%", fontSize = 12.sp, color = Gray400, modifier = Modifier.width(40.dp))
             }
             
-            // Botón de Cuantización
-            QuantizeButton(
-                isQuantized = isQuantized,
-                onToggle = { isQuantized = it },
-                enabled = !isLoading
-            )
+            // CONTROL: Cuantización (Slider progresivo)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Cuant.", fontSize = 14.sp, color = Color.White, modifier = Modifier.width(60.dp))
+                Slider(
+                    value = quantizationAmount,
+                    onValueChange = { quantizationAmount = it },
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Purple500,
+                        activeTrackColor = Purple500,
+                        inactiveTrackColor = Gray700
+                    )
+                )
+                Text("${(quantizationAmount * 100).toInt()}%", fontSize = 12.sp, color = Gray400, modifier = Modifier.width(40.dp))
+            }
         }
         
         Spacer(modifier = Modifier.height(8.dp))
@@ -372,25 +396,7 @@ fun ThereminScreen(
     }
 }
 
-@Composable
-fun QuantizeButton(isQuantized: Boolean, onToggle: (Boolean) -> Unit, enabled: Boolean) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.padding(vertical = 8.dp)
-    ) {
-        Text("Cuantizar", color = if (enabled) MaterialTheme.colorScheme.onBackground else Gray400, fontSize = 14.sp)
-        Spacer(modifier = Modifier.width(8.dp))
-        Switch(
-            checked = isQuantized,
-            onCheckedChange = onToggle,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Purple500,
-                checkedTrackColor = Purple500.copy(alpha = 0.5f)
-            )
-        )
-    }
-}
+
 
 @Composable
 fun StatusChip(text: String, isActive: Boolean) {
