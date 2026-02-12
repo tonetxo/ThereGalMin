@@ -83,16 +83,16 @@ class HandDetector(
         if (result.landmarks().isNotEmpty()) {
             val hand = result.landmarks()[0]
             
-            // Usamos puntos estruturais ríxidos (pulso e nós) para evitar o jitter dos movementos dos dedos
-            // 0: Wrist, 5: IndexMcp, 9: MiddleMcp, 13: RingMcp, 17: PinkyMcp
+            // Usamos puntos que capturan o movemento dos dedos para permitir vibrato
+            // 0: Wrist, 12: Middle Fingertip (en vez de MCP, para captar movemento dos dedos)
             val wrist = hand[0]
-            val middleMcp = hand[9]
+            val middleTip = hand[12]
 
-            // 1. CÁLCULO DE DISTANCIA (Z) - Estabilidade crítica
-            // Usamos a distancia Pulso -> Medio MCP (altura da palma)
-            // Isto evita que 'z' cambie ao fechar o puño ou mover os dedos.
-            val dx = wrist.x() - middleMcp.x()
-            val dy = wrist.y() - middleMcp.y()
+            // 1. CÁLCULO DE DISTANCIA (Z) - Incluíndo dedos para vibrato
+            // Usamos a distancia Pulso -> Punta do dedo medio
+            // Así, mover os dedos cambia o tamaño percibido -> vibrato
+            val dx = wrist.x() - middleTip.x()
+            val dy = wrist.y() - middleTip.y()
             val palmSize = sqrt(dx * dx + dy * dy)
 
             val normalized = ((palmSize - MIN_HAND_SIZE) / (MAX_HAND_SIZE - MIN_HAND_SIZE)).coerceIn(0f, 1f)

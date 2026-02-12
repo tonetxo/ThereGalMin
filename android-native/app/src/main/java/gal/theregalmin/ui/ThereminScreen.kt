@@ -58,6 +58,7 @@ fun ThereminScreen(
     var selectedWaveform by remember { mutableStateOf(ThereminAudioEngine.WaveformType.SINE) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isQuantized by remember { mutableStateOf(false) }
+    var selectedScale by remember { mutableStateOf(MusicalScale.CHROMATIC) }
     var zoomLevel by remember { mutableFloatStateOf(0f) }
 
     // Referencias aos compoñentes
@@ -68,8 +69,9 @@ fun ThereminScreen(
     var handBoundingBox by remember { mutableStateOf<android.graphics.RectF?>(null) }
 
     // Filtros de suavizado (One Euro Filter)
-    // Aumentamos beta para maior resposta (menos lag), aínda que con algo máis de jitter
-    val pitchFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.05f, dCutoff = 1.0f) }
+    // Pitch: beta alto para responder a vibrato con dedos
+    val pitchFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.3f, dCutoff = 1.0f) }
+    // Volume: beta baixo para evitar clicks
     val volumeFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.05f, dCutoff = 1.0f) }
 
     // Callbacks de detección
@@ -79,11 +81,9 @@ fun ThereminScreen(
                 // Pitch: Baseado no tamaño (distancia)
                 var targetPitch = pitchFilter.filter(normalizedSize)
                 
-                // Lóxica de Cuantización
+                // Lóxica de Cuantización por escala
                 if (isQuantized) {
-                    // 3 octavas = 36 semitonos
-                    // Multiplicamos por 36, redondeamos, e dividimos
-                    targetPitch = kotlin.math.round(targetPitch * 36) / 36f
+                    targetPitch = quantizeToScale(targetPitch, selectedScale)
                 }
                 
                 pitch = targetPitch
@@ -324,10 +324,26 @@ fun ThereminScreen(
             )
         }
         
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        // Selector de onda
-        WaveformSelector(selected = selectedWaveform, onSelect = { selectedWaveform = it }, enabled = !isPlaying)
+        // Selectores: Onda e Escala
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            WaveformSelector(
+                selected = selectedWaveform,
+                onSelect = { selectedWaveform = it },
+                enabled = !isPlaying,
+                modifier = Modifier.weight(1f)
+            )
+            ScaleSelector(
+                selected = selectedScale,
+                onSelect = { selectedScale = it },
+                enabled = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
         
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -392,27 +408,104 @@ fun ProgressBar(progress: Float, gradient: List<androidx.compose.ui.graphics.Col
     }
 }
 
+/**
+ * Escalas musicais: cada unha definida polos seus intervalos en semitonos.
+ * Os intervalos repítense cada 12 semitonos (1 octava).
+ */
+enum class MusicalScale(val label: String, val intervals: List<Int>) {
+    CHROMATIC("Cromática", listOf(0,1,2,3,4,5,6,7,8,9,10,11)),
+    MAJOR("Maior", listOf(0,2,4,5,7,9,11)),
+    MINOR("Menor", listOf(0,2,3,5,7,8,10)),
+    PENTATONIC_MAJ("Penta M", listOf(0,2,4,7,9)),
+    PENTATONIC_MIN("Penta m", listOf(0,3,5,7,10)),
+    BLUES("Blues", listOf(0,3,5,6,7,10)),
+    ARABIC("Árabe", listOf(0,1,4,5,7,8,11))
+}
+
+/**
+ * Cuantiza un pitch normalizado (0..1) á nota máis próxima da escala.
+ * Mapea 0..1 a 36 semitonos (3 octavas) e busca o intervalo máis cercano.
+ */
+fun quantizeToScale(normalizedPitch: Float, scale: MusicalScale): Float {
+    val totalSemitones = 36f // 3 octavas
+    val pitchInSemitones = normalizedPitch * totalSemitones
+    
+    // Buscar a nota da escala máis próxima
+    var bestNote = 0f
+    var bestDist = Float.MAX_VALUE
+    
+    for (octave in 0..2) {
+        for (interval in scale.intervals) {
+            val note = (octave * 12 + interval).toFloat()
+            val dist = kotlin.math.abs(pitchInSemitones - note)
+            if (dist < bestDist) {
+                bestDist = dist
+                bestNote = note
+            }
+        }
+    }
+    // Tamén comprobar a nota 36 (C6)
+    val dist36 = kotlin.math.abs(pitchInSemitones - totalSemitones)
+    if (dist36 < bestDist) bestNote = totalSemitones
+    
+    return (bestNote / totalSemitones).coerceIn(0f, 1f)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WaveformSelector(selected: ThereminAudioEngine.WaveformType, onSelect: (ThereminAudioEngine.WaveformType) -> Unit, enabled: Boolean) {
+fun WaveformSelector(
+    selected: ThereminAudioEngine.WaveformType,
+    onSelect: (ThereminAudioEngine.WaveformType) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
     var expanded by remember { mutableStateOf(false) }
     val labels = mapOf(
-        ThereminAudioEngine.WaveformType.SINE to "〰 Seno",
-        ThereminAudioEngine.WaveformType.SQUARE to "⬛ Cadrado",
-        ThereminAudioEngine.WaveformType.SAWTOOTH to "📐 Serra",
-        ThereminAudioEngine.WaveformType.TRIANGLE to "△ Triángulo"
+        ThereminAudioEngine.WaveformType.SINE to "Seno",
+        ThereminAudioEngine.WaveformType.SQUARE to "Cadrado",
+        ThereminAudioEngine.WaveformType.SAWTOOTH to "Serra",
+        ThereminAudioEngine.WaveformType.TRIANGLE to "Triángulo"
     )
     
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = it }) {
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = it }, modifier = modifier) {
         OutlinedTextField(
             value = labels[selected] ?: "", onValueChange = {}, readOnly = true, enabled = enabled,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.menuAnchor().fillMaxWidth(),
+            modifier = Modifier.menuAnchor().fillMaxWidth().height(50.dp),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Purple500, unfocusedBorderColor = Gray700)
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             labels.forEach { (waveform, label) ->
-                DropdownMenuItem(text = { Text(label) }, onClick = { onSelect(waveform); expanded = false })
+                DropdownMenuItem(text = { Text(label, fontSize = 13.sp) }, onClick = { onSelect(waveform); expanded = false })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScaleSelector(
+    selected: MusicalScale,
+    onSelect: (MusicalScale) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { if (enabled) expanded = it }, modifier = modifier) {
+        OutlinedTextField(
+            value = selected.label, onValueChange = {}, readOnly = true, enabled = enabled,
+            singleLine = true,
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.menuAnchor().fillMaxWidth().height(50.dp),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Orange500, unfocusedBorderColor = Gray700)
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            MusicalScale.entries.forEach { scale ->
+                DropdownMenuItem(text = { Text(scale.label, fontSize = 13.sp) }, onClick = { onSelect(scale); expanded = false })
             }
         }
     }

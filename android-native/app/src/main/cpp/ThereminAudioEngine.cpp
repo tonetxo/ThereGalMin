@@ -100,10 +100,9 @@ private:
     // Fórmula: coeff = 1 - exp(-2π · cutoffHz / sampleRate)
     const float sr = static_cast<float>(mSampleRate);
 
-    // Frecuencia: 8.0f (aprox 20ms constante de tempo) para suavizar pasos de
-    // 30fps pero manter resposta
+    // Frecuencia: 15.0f para permitir vibrato (5-7Hz) sen perder suavidade
     const float freqSmoothing =
-        1.0f - std::exp(-2.0f * static_cast<float>(M_PI) * 8.0f / sr);
+        1.0f - std::exp(-2.0f * static_cast<float>(M_PI) * 15.0f / sr);
 
     // Volume: 8.0f para resposta rápida sen clicks
     const float volSmoothing =
