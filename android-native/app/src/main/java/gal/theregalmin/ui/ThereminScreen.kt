@@ -1,6 +1,7 @@
 package gal.theregalmin.ui
 
 import android.util.Log
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -59,11 +60,14 @@ fun ThereminScreen(
     var cameraManager by remember { mutableStateOf<CameraManager?>(null) }
     val previewViewRef = remember { mutableStateOf<PreviewView?>(null) }
 
+    var handBoundingBox by remember { mutableStateOf<android.graphics.RectF?>(null) }
+
     // Callbacks de detección
     val handDetector = remember {
-        HandDetector(context) { normalized ->
+        HandDetector(context) { normalized, rect ->
             pitch = pitch + (normalized - pitch) * 0.3f
             handDetected = true
+            handBoundingBox = rect
             audioEngine.setPitch(pitch)
         }
     }
@@ -181,13 +185,50 @@ fun ThereminScreen(
             AndroidView(
                 factory = { ctx ->
                     PreviewView(ctx).also { pv ->
-                        pv.scaleX = -1f // Espellar
                         previewViewRef.value = pv
                     }
                 },
                 modifier = Modifier.fillMaxSize()
             )
             
+
+
+            // Overlay de detección de mans (Canvas)
+            if (handDetected && handBoundingBox != null) {
+                val box = handBoundingBox!!
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    // Mapear coordenadas normalizadas ao tamaño do Canvas
+                    // Corrección de rotación: O modelo ve a imaxe xirada 90 graos CW
+                    // Transformación:
+                    // new_x = 1 - old_y
+                    // new_y = old_x
+                    
+                    val cvWidth = size.width
+                    val cvHeight = size.height
+                    
+                    // As rect coords son normalizadas [0,1]
+                    // box.left = minX, box.right = maxX
+                    // box.top = minY, box.bottom = maxY
+                    
+                    // X axis (Screen) <- Inverted Y axis (Model)
+                    val left = (1f - box.bottom) * cvWidth
+                    val right = (1f - box.top) * cvWidth
+                    
+                    // Y axis (Screen) <- X axis (Model)
+                    val top = box.left * cvHeight
+                    val bottom = box.right * cvHeight
+                    
+                    // Debuxar recadro
+                    drawRoundRect(
+                        color = Blue500,
+                        topLeft = androidx.compose.ui.geometry.Offset(left, top),
+                        size = androidx.compose.ui.geometry.Size(right - left, bottom - top),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(16f, 16f),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 8f)
+                    )
+                }
+            }
+
             if (!isPlaying) {
                 Box(
                     modifier = Modifier

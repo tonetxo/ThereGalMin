@@ -1,11 +1,31 @@
 import { useCallback } from 'react';
 import { useMediaPipeDetection } from './useMediaPipeDetection';
 
+interface FaceLandmark {
+  x: number;
+  y: number;
+  z?: number;
+}
+
+interface FaceBlendshapeCategory {
+  categoryName: string;
+  score: number;
+}
+
+interface FaceBlendshapes {
+  categories: FaceBlendshapeCategory[];
+}
+
+interface FaceDetectionResults {
+  faceBlendshapes?: FaceBlendshapes[];
+  faceLandmarks?: FaceLandmark[][];
+}
+
 export function useFaceDetection(
   onMouthOpen: (normalized: number) => void
 ) {
   // Process the detection results and call the callback
-  const handleDetection = useCallback((results: { faceBlendshapes?: Array<{ categories: Array<{ categoryName: string; score: number }> }>; faceLandmarks?: number[][] }) => {
+  const handleDetection = useCallback((results: FaceDetectionResults) => {
     if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
       const blendshapes = results.faceBlendshapes[0].categories;
       const jawOpen = blendshapes.find((b) => b.categoryName === 'jawOpen');

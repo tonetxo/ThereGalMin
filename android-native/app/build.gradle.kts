@@ -87,9 +87,7 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraxVersion")
     implementation("androidx.camera:camera-extensions:$cameraxVersion")
 
-    // ML Kit - Hand detection and Face mesh
-    implementation("com.google.mlkit:face-mesh-detection:16.0.0-beta1")
-    // Note: ML Kit doesn't have native hand landmarker, we'll use MediaPipe directly
+    // MediaPipe - Detección de mans e cara
     implementation("com.google.mediapipe:tasks-vision:0.10.14")
 
     // Permissions

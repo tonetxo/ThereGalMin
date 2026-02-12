@@ -10,7 +10,6 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.google.mediapipe.framework.image.BitmapImageBuilder
-import com.google.mediapipe.framework.image.MPImage
 import gal.theregalmin.detection.FaceDetector
 import gal.theregalmin.detection.HandDetector
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -19,16 +18,11 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Xestor de cámaras con CameraX.
+ * Xestor de cámara con CameraX.
  * 
- * Configura a cámara traseira para detección de mans
- * e a cámara dianteira para detección facial.
- * 
- * Nota: Android non soporta nativamente dúas cámaras simultáneas
- * en todos os dispositivos. Nesta implementación usamos só a cámara
- * dianteira para simplicidade e alternamos entre detección de man
- * e cara aproveitando que MediaPipe pode detectar ambas nunha
- * única cámara frontal (man apuntando á cara).
+ * Usa a cámara dianteira para detección simultánea de mans e cara,
+ * aproveitando que MediaPipe pode detectar ambas nunha única cámara
+ * frontal (man apuntando á cara).
  */
 class CameraManager(
     private val context: Context,
@@ -45,10 +39,14 @@ class CameraManager(
     }
 
     private var lastDetectionTime = 0L
-    private var useHandDetection = true // Alternar entre man e cara
     
     /**
-     * Inicia a cámara e os detectores.
+     * Inicia as cámaras e os detectores.
+     * Tenta usar modo dual (traseira + dianteira) se é soportado.
+     * 
+     * Configuración deseada:
+     * - Traseira: Detección de man (Ton) + Vista previa
+     * - Dianteira: Detección de cara (Volume)
      */
     suspend fun startCamera(previewView: PreviewView): Boolean = 
         suspendCancellableCoroutine { continuation ->
@@ -57,60 +55,26 @@ class CameraManager(
             cameraProviderFuture.addListener({
                 try {
                     cameraProvider = cameraProviderFuture.get()
+                    val provider = cameraProvider ?: throw IllegalStateException("CameraProvider null")
                     
-                    // Preview
-                    val preview = Preview.Builder()
-                        .build()
-                        .also {
-                            it.setSurfaceProvider(previewView.surfaceProvider)
-                        }
+                    // 1. Verificar soporte de cámaras concurrentes
+                    val availableConcurrentCameraInfos = provider.availableConcurrentCameraInfos
+                    val dualCameraInfo = availableConcurrentCameraInfos.firstOrNull { infos ->
+                        infos.any { it.lensFacing == CameraSelector.LENS_FACING_BACK } &&
+                        infos.any { it.lensFacing == CameraSelector.LENS_FACING_FRONT }
+                    }
+
+                    if (dualCameraInfo != null) {
+                        Log.i(TAG, "Dual camera support detected. Initializing concurrent mode.")
+                        setupDualCameras(provider, dualCameraInfo, previewView)
+                    } else {
+                        Log.w(TAG, "No dual camera support found. Falling back to single camera (Front).")
+                        // Fallback: Usar só a frontal como antes (ou traseira se o usuario prefire, pero frontal era o default)
+                        // Para cumprir "traseira controla ton", se non hai dual, teríamos que elexir unha.
+                        // O código orixinal usaba frontal para ambos. Mantemos iso como fallback seguro.
+                        setupSingleCamera(provider, previewView)
+                    }
                     
-                    // Análise de imaxe para detección
-                    val imageAnalysis = ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-                        .build()
-                        .also { analysis ->
-                            analysis.setAnalyzer(executor) { imageProxy ->
-                                val currentTime = System.currentTimeMillis()
-                                
-                                // Limitar frecuencia de detección
-                                if (currentTime - lastDetectionTime >= DETECTION_INTERVAL_MS) {
-                                    lastDetectionTime = currentTime
-                                    
-                                    try {
-                                        val bitmap = imageProxy.toBitmap()
-                                        val mpImage = BitmapImageBuilder(bitmap).build()
-                                        val timestamp = imageProxy.imageInfo.timestamp / 1000 // μs to ms
-                                        
-                                        // Detectar man e cara en cada frame
-                                        handDetector.detect(mpImage, timestamp)
-                                        faceDetector.detect(mpImage, timestamp)
-                                        
-                                    } catch (e: Exception) {
-                                        Log.e(TAG, "Error processing frame: ${e.message}")
-                                    }
-                                }
-                                
-                                imageProxy.close()
-                            }
-                        }
-                    
-                    // Usar cámara dianteira (máis práctico para o usuario)
-                    val cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
-                    
-                    // Liberar usos anteriores
-                    cameraProvider?.unbindAll()
-                    
-                    // Vincular ao ciclo de vida
-                    cameraProvider?.bindToLifecycle(
-                        lifecycleOwner,
-                        cameraSelector,
-                        preview,
-                        imageAnalysis
-                    )
-                    
-                    Log.i(TAG, "Camera started successfully")
                     continuation.resume(true)
                     
                 } catch (e: Exception) {
@@ -120,11 +84,140 @@ class CameraManager(
             }, ContextCompat.getMainExecutor(context))
         }
 
+    private fun setupDualCameras(
+        provider: ProcessCameraProvider,
+        cameraInfos: List<androidx.camera.core.CameraInfo>,
+        previewView: PreviewView
+    ) {
+        // Seleccionar as cámaras específicas do par concurrente
+        val backCameraInfo = cameraInfos.first { it.lensFacing == CameraSelector.LENS_FACING_BACK }
+        val frontCameraInfo = cameraInfos.first { it.lensFacing == CameraSelector.LENS_FACING_FRONT }
+        
+        val backSelector = CameraSelector.Builder().requireLensFacing(CameraSelector.LENS_FACING_BACK).build()
+        val frontSelector = CameraSelector.Builder().requireLensFacing(CameraSelector.LENS_FACING_FRONT).build()
+
+        // --- Back Camera: Hand Detection + Preview ---
+        // Back camera: Non-mirrored
+        previewView.scaleX = 1f
+        
+        val preview = Preview.Builder().build().also {
+            it.setSurfaceProvider(previewView.surfaceProvider)
+        }
+        
+        val backAnalysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+            .build().also { analysis ->
+                analysis.setAnalyzer(executor) { imageProxy ->
+                   processImage(imageProxy, isBackCamera = true)
+                }
+            }
+            
+        val backConfig = androidx.camera.core.ConcurrentCamera.SingleCameraConfig(
+            backSelector,
+            androidx.camera.core.UseCaseGroup.Builder()
+                .addUseCase(preview)
+                .addUseCase(backAnalysis)
+                .build(),
+            lifecycleOwner
+        )
+
+        // --- Front Camera: Face Detection (Volume) ---
+        // Nota: Sen vista previa para a frontal para aforrar espazo en pantalla, 
+        // ou poderiamos engadir un pequeno PiP na UI se se desexa.
+        val frontAnalysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+            .build().also { analysis ->
+                analysis.setAnalyzer(executor) { imageProxy ->
+                    processImage(imageProxy, isBackCamera = false)
+                }
+            }
+
+        val frontConfig = androidx.camera.core.ConcurrentCamera.SingleCameraConfig(
+            frontSelector,
+            androidx.camera.core.UseCaseGroup.Builder()
+                .addUseCase(frontAnalysis)
+                .build(),
+            lifecycleOwner
+        )
+
+        provider.unbindAll()
+        provider.bindToLifecycle(listOf(backConfig, frontConfig))
+        Log.i(TAG, "Dual cameras bound to lifecycle")
+    }
+
+    private fun setupSingleCamera(provider: ProcessCameraProvider, previewView: PreviewView) {
+        // Front camera: Mirrored
+        previewView.scaleX = -1f
+
+        val preview = Preview.Builder().build().also {
+            it.setSurfaceProvider(previewView.surfaceProvider)
+        }
+        
+        val imageAnalysis = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+            .build().also { analysis ->
+                analysis.setAnalyzer(executor) { imageProxy ->
+                    // En modo single (frontal), tentamos detectar ambos
+                    processImageSingle(imageProxy)
+                }
+            }
+            
+        val cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
+        
+        provider.unbindAll()
+        provider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, imageAnalysis)
+        Log.i(TAG, "Single camera (Front) bound to lifecycle")
+    }
+    
+    private fun processImage(imageProxy: androidx.camera.core.ImageProxy, isBackCamera: Boolean) {
+        val currentTime = System.currentTimeMillis()
+        // Simple throttle se fose necesario, pero MediaPipe é rápido.
+        // Aquí confiamos na estratexia KEEP_ONLY_LATEST
+        
+        try {
+            val bitmap = imageProxy.toBitmap()
+            val mpImage = BitmapImageBuilder(bitmap).build()
+            val timestamp = imageProxy.imageInfo.timestamp / 1000 // μs to ms
+            
+            if (isBackCamera) {
+                // Back -> Hand -> Pitch
+                handDetector.detect(mpImage, timestamp)
+            } else {
+                // Front -> Face -> Volume
+                faceDetector.detect(mpImage, timestamp)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error processing frame (isBack=$isBackCamera): ${e.message}")
+        } finally {
+            imageProxy.close()
+        }
+    }
+
+    private fun processImageSingle(imageProxy: androidx.camera.core.ImageProxy) {
+        try {
+            val bitmap = imageProxy.toBitmap()
+            val mpImage = BitmapImageBuilder(bitmap).build()
+            val timestamp = imageProxy.imageInfo.timestamp / 1000 
+            
+            // Tenta ambos na mesma imaxe
+            handDetector.detect(mpImage, timestamp)
+            faceDetector.detect(mpImage, timestamp)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error processing single frame: ${e.message}")
+        } finally {
+            imageProxy.close()
+        }
+    }
+
     /**
      * Detén a cámara e libera recursos.
+     * Usa shutdownNow() para interromper tarefas en curso inmediatamente.
      */
     fun stopCamera() {
         cameraProvider?.unbindAll()
-        executor.shutdown()
+        executor.shutdownNow()
     }
 }

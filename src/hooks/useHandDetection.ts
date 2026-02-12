@@ -1,11 +1,21 @@
 import { useCallback } from 'react';
 import { useMediaPipeDetection } from './useMediaPipeDetection';
 
+interface Landmark {
+  x: number;
+  y: number;
+  z?: number;
+}
+
+interface HandDetectionResults {
+  landmarks?: Landmark[][];
+}
+
 export function useHandDetection(
   onHandDistance: (normalized: number) => void
 ) {
   // Process the detection results and call the callback
-  const handleDetection = useCallback((results: { landmarks?: number[][] }) => {
+  const handleDetection = useCallback((results: HandDetectionResults) => {
     if (results.landmarks && results.landmarks.length > 0) {
       const hand = results.landmarks[0];
       const wrist = hand[0];

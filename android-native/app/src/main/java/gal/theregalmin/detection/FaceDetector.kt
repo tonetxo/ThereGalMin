@@ -1,6 +1,7 @@
 package gal.theregalmin.detection
 
 import android.content.Context
+import android.util.Log
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -8,6 +9,8 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
@@ -21,7 +24,17 @@ class FaceDetector(
     private val onMouthOpen: (Float) -> Unit
 ) {
     private var faceLandmarker: FaceLandmarker? = null
-    private val scope = CoroutineScope(Dispatchers.IO)
+    // Scope ligado ao ciclo de vida do detector (cancelable en close())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    companion object {
+        private const val TAG = "FaceDetector"
+        // Multiplicador para amplificar o score de jawOpen (rango 0..~0.7 -> 0..1)
+        private const val JAW_OPEN_AMPLIFIER = 2.0f
+        // Constantes para fallback con landmarks directos
+        private const val MOUTH_GAP_MIN = 0.01f
+        private const val MOUTH_GAP_RANGE = 0.06f
+    }
 
     /**
      * Inicializa o modelo de detección facial.
@@ -41,7 +54,7 @@ class FaceDetector(
             .setOutputFaceBlendshapes(true)
             .setResultListener { result, _ -> processResult(result) }
             .setErrorListener { error ->
-                android.util.Log.e("FaceDetector", "Error: ${error.message}")
+                Log.e(TAG, "Error: ${error.message}")
             }
             .build()
 
@@ -67,9 +80,7 @@ class FaceDetector(
             // Buscar o blendshape "jawOpen"
             val jawOpen = faceBlendshapes.find { it.categoryName() == "jawOpen" }
             if (jawOpen != null) {
-                // jawOpen.score: 0 (pechada) a ~0.7+ (moi aberta)
-                // Amplificar e limitar a 0-1
-                val normalized = (jawOpen.score() * 2.0f).coerceIn(0f, 1f)
+                val normalized = (jawOpen.score() * JAW_OPEN_AMPLIFIER).coerceIn(0f, 1f)
                 
                 scope.launch(Dispatchers.Main) {
                     onMouthOpen(normalized)
@@ -81,7 +92,7 @@ class FaceDetector(
             val upperLip = landmarks[13]
             val lowerLip = landmarks[14]
             val mouthGap = kotlin.math.abs(lowerLip.y() - upperLip.y())
-            val normalized = ((mouthGap - 0.01f) / 0.06f).coerceIn(0f, 1f)
+            val normalized = ((mouthGap - MOUTH_GAP_MIN) / MOUTH_GAP_RANGE).coerceIn(0f, 1f)
             
             scope.launch(Dispatchers.Main) {
                 onMouthOpen(normalized)
@@ -90,9 +101,10 @@ class FaceDetector(
     }
 
     /**
-     * Libera recursos.
+     * Libera recursos e cancela coroutines pendentes.
      */
     fun close() {
+        scope.cancel()
         faceLandmarker?.close()
         faceLandmarker = null
     }

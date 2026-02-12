@@ -1,11 +1,10 @@
+import { calculateFrequency, calculateVolume } from '../utils/audioCalculations';
+
 export class ThereminEngine {
   private audioCtx: AudioContext | null = null;
   private oscillator: OscillatorNode | null = null;
   private gainNode: GainNode | null = null;
   private isRunning = false;
-
-  private minFreq = MIN_FREQ;  // C3
-  private maxFreq = MAX_FREQ; // C6
 
   async start() {
     if (this.isRunning) return;
@@ -94,13 +93,5 @@ export class ThereminEngine {
     this.gainNode = null;
     this.audioCtx = null;
     this.isRunning = false;
-  }
-
-  static getFreqFromPitch(normalized: number): number {
-    return calculateFrequency(normalized);
-  }
-
-  static getNoteFromPitch(normalized: number): string {
-    return getNoteFromPitch(normalized);
   }
 }

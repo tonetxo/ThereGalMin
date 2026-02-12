@@ -85,7 +85,7 @@ public:
                         std::memory_order_relaxed);
   }
 
-  bool isRunning() const { return mIsRunning; }
+  bool isRunning() const { return mIsRunning.load(std::memory_order_relaxed); }
 
 private:
   // Callback de audio - chamado polo sistema a cada buffer
@@ -95,18 +95,22 @@ private:
 
     auto *output = static_cast<float *>(audioData);
 
-    // Suavizado de parámetros para glissando suave
-    // Frecuencia: suavizado rápido para resposta inmediata pero sen saltos
-    // Volume: suavizado máis lento para evitar clics
-    const float freqSmoothing = 0.02f; // Rápido para glissando
-    const float volSmoothing = 0.005f; // Máis lento para evitar clics
+    // Suavizado independente da taxa de mostraxe
+    // Fórmula: coeff = 1 - exp(-2π · cutoffHz / sampleRate)
+    const float sr = static_cast<float>(mSampleRate);
+    const float freqSmoothing =
+        1.0f -
+        std::exp(-2.0f * static_cast<float>(M_PI) * 20.0f / sr); // ~20Hz cutoff
+    const float volSmoothing =
+        1.0f -
+        std::exp(-2.0f * static_cast<float>(M_PI) * 5.0f / sr); // ~5Hz cutoff
 
     float targetFreq = mTargetFrequency.load(std::memory_order_relaxed);
     float targetVol = mTargetVolume.load(std::memory_order_relaxed);
     WaveformType waveform = mWaveformType.load(std::memory_order_relaxed);
 
     for (int i = 0; i < numFrames; i++) {
-      // Suavizado exponencial por mostra (sample-rate independent feel)
+      // Suavizado exponencial por mostra
       mCurrentFrequency += (targetFreq - mCurrentFrequency) * freqSmoothing;
       mCurrentVolume += (targetVol - mCurrentVolume) * volSmoothing;
 
@@ -154,7 +158,7 @@ private:
 
   std::shared_ptr<oboe::AudioStream> mStream;
   int32_t mSampleRate = 44100;
-  bool mIsRunning = false;
+  std::atomic<bool> mIsRunning{false};
 
   double mPhase = 0.0;
   double mPhaseIncrement = 0.0;
@@ -167,16 +171,16 @@ private:
   float mCurrentVolume = 0.0f;
 };
 
-// Instancia global do motor
-static ThereminAudioEngine *gEngine = nullptr;
+// Instancia global do motor (unique_ptr para evitar fugas de memoria)
+static std::unique_ptr<ThereminAudioEngine> gEngine;
 
 extern "C" {
 
 JNIEXPORT jboolean JNICALL
 Java_gal_theregalmin_audio_ThereminAudioEngine_nativeStart(JNIEnv *env,
                                                            jobject thiz) {
-  if (gEngine == nullptr) {
-    gEngine = new ThereminAudioEngine();
+  if (!gEngine) {
+    gEngine = std::make_unique<ThereminAudioEngine>();
   }
   return gEngine->start();
 }
@@ -184,17 +188,16 @@ Java_gal_theregalmin_audio_ThereminAudioEngine_nativeStart(JNIEnv *env,
 JNIEXPORT void JNICALL
 Java_gal_theregalmin_audio_ThereminAudioEngine_nativeStop(JNIEnv *env,
                                                           jobject thiz) {
-  if (gEngine != nullptr) {
+  if (gEngine) {
     gEngine->stop();
-    delete gEngine;
-    gEngine = nullptr;
+    gEngine.reset();
   }
 }
 
 JNIEXPORT void JNICALL
 Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetPitch(
     JNIEnv *env, jobject thiz, jfloat normalized) {
-  if (gEngine != nullptr) {
+  if (gEngine) {
     gEngine->setPitch(normalized);
   }
 }
@@ -202,7 +205,7 @@ Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetPitch(
 JNIEXPORT void JNICALL
 Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetVolume(
     JNIEnv *env, jobject thiz, jfloat normalized) {
-  if (gEngine != nullptr) {
+  if (gEngine) {
     gEngine->setVolume(normalized);
   }
 }
@@ -211,7 +214,7 @@ JNIEXPORT void JNICALL
 Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetWaveform(JNIEnv *env,
                                                                  jobject thiz,
                                                                  jint type) {
-  if (gEngine != nullptr) {
+  if (gEngine) {
     gEngine->setWaveform(type);
   }
 }
@@ -219,7 +222,7 @@ Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetWaveform(JNIEnv *env,
 JNIEXPORT jboolean JNICALL
 Java_gal_theregalmin_audio_ThereminAudioEngine_nativeIsRunning(JNIEnv *env,
                                                                jobject thiz) {
-  return gEngine != nullptr && gEngine->isRunning();
+  return gEngine && gEngine->isRunning();
 }
 
 } // extern "C"

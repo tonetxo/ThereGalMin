@@ -25,7 +25,7 @@ export function useMediaPipeDetection<T>(
 
   const initModel = useCallback(async () => {
     const vision = await FilesetResolver.forVisionTasks(
-      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm'
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32/wasm'
     );
     
     // Create options based on the type of detection
