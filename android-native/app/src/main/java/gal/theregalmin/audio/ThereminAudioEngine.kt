@@ -59,6 +59,12 @@ class ThereminAudioEngine {
     fun setVibrato(normalized: Float) = nativeSetVibrato(normalized)
 
     /**
+     * Establece o rango de octavas.
+     * @param octaves Número de octavas (2.0 a 4.0)
+     */
+    fun setOctaveRange(octaves: Float) = nativeSetOctaveRange(octaves)
+
+    /**
      * Comproba se o motor está en execución.
      */
     fun isRunning(): Boolean = nativeIsRunning()
@@ -69,6 +75,7 @@ class ThereminAudioEngine {
     private external fun nativeSetPitch(normalized: Float)
     private external fun nativeSetVolume(normalized: Float)
     private external fun nativeSetVibrato(normalized: Float)
+    private external fun nativeSetOctaveRange(octaves: Float)
     private external fun nativeSetWaveform(type: Int)
     private external fun nativeIsRunning(): Boolean
 }

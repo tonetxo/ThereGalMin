@@ -67,12 +67,14 @@ public:
     mIsRunning = false;
   }
 
-  // Frecuencia: 0.0 (C3 = 130Hz) a 1.0 (C6 = 1047Hz)
+  // Frecuencia: 0.0 (C3) a 1.0 (C3 + Rango)
   void setPitch(float normalized) {
     // Mapeamento exponencial para precisión musical
-    const float minFreq = 130.81f;  // C3
-    const float maxFreq = 1046.50f; // C6
-    float freq = minFreq * std::pow(maxFreq / minFreq, normalized);
+    const float minFreq = 130.81f; // C3
+    float range = mOctaveRange.load(std::memory_order_relaxed);
+
+    // Frecuencia = Base * 2^(normalized * range)
+    float freq = minFreq * std::pow(2.0f, normalized * range);
     mTargetFrequency.store(freq, std::memory_order_relaxed);
   }
 
@@ -86,6 +88,11 @@ public:
   // Vibrato: 0.0 (nada) a 1.0 (máximo)
   void setVibrato(float normalized) {
     mTargetVibratoDepth.store(normalized, std::memory_order_relaxed);
+  }
+
+  // Rango de octavas: 2.0 a 4.0
+  void setOctaveRange(float octaves) {
+    mOctaveRange.store(octaves, std::memory_order_relaxed);
   }
 
   void setWaveform(int type) {
@@ -199,6 +206,7 @@ private:
   std::atomic<float> mTargetFrequency{220.0f};
   std::atomic<float> mTargetVolume{0.0f};
   std::atomic<float> mTargetVibratoDepth{0.0f};
+  std::atomic<float> mOctaveRange{3.0f};
   std::atomic<WaveformType> mWaveformType{WaveformType::SINE};
 
   float mCurrentFrequency = 220.0f;
@@ -250,6 +258,14 @@ Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetVibrato(
     JNIEnv *env, jobject thiz, jfloat normalized) {
   if (gEngine) {
     gEngine->setVibrato(normalized);
+  }
+}
+
+JNIEXPORT void JNICALL
+Java_gal_theregalmin_audio_ThereminAudioEngine_nativeSetOctaveRange(
+    JNIEnv *env, jobject thiz, jfloat octaves) {
+  if (gEngine) {
+    gEngine->setOctaveRange(octaves);
   }
 }
 

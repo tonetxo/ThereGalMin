@@ -60,6 +60,7 @@ fun ThereminScreen(
     var quantizationAmount by remember { mutableFloatStateOf(0f) }
     var selectedScale by remember { mutableStateOf(MusicalScale.CHROMATIC) }
     var zoomLevel by remember { mutableFloatStateOf(0f) }
+    var octaveRange by remember { mutableFloatStateOf(3f) }
 
     // Referencias aos compoñentes
     val audioEngine = remember { ThereminAudioEngine() }
@@ -153,7 +154,9 @@ fun ThereminScreen(
                 // Agora só pasamos o handDetector
                 cameraManager = CameraManager(context, lifecycleOwner, handDetector)
                 cameraManager?.startCamera(previewView)
+                cameraManager?.startCamera(previewView)
                 cameraManager?.setZoom(zoomLevel) // Sincronizar co slider (0 = gran angular)
+                audioEngine.setOctaveRange(octaveRange)
 
                 isLoading = false
                 isPlaying = true
@@ -180,10 +183,11 @@ fun ThereminScreen(
         handDetected = false
     }
 
-    // Actualizar forma de onda
-    LaunchedEffect(selectedWaveform) {
+    // Actualizar parámetros non-tempo-real
+    LaunchedEffect(selectedWaveform, octaveRange) {
         if (isPlaying) {
             audioEngine.setWaveform(selectedWaveform)
+            audioEngine.setOctaveRange(octaveRange)
         }
     }
 
@@ -315,17 +319,30 @@ fun ThereminScreen(
 
         // Barras de control
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ton", fontSize = 14.sp, color = Blue500, modifier = Modifier.width(60.dp))
-                ProgressBar(progress = pitch, gradient = listOf(Blue500, Purple500), modifier = Modifier.weight(1f))
-                Text("${(pitch * 100).toInt()}%", fontSize = 12.sp, color = Gray400, modifier = Modifier.width(40.dp))
+            // CONTROL: Rango de Octavas (2 a 4)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Rango", fontSize = 14.sp, color = Color.White, modifier = Modifier.width(60.dp))
+                Slider(
+                    value = octaveRange,
+                    onValueChange = { 
+                        octaveRange = it
+                        if (isPlaying) audioEngine.setOctaveRange(it) 
+                    },
+                    valueRange = 2f..4f,
+                    modifier = Modifier.weight(1f),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White,
+                        inactiveTrackColor = Gray700
+                    )
+                )
+                Text(String.format("%.1f Oct", octaveRange), fontSize = 12.sp, color = Gray400, modifier = Modifier.width(50.dp))
             }
+            
             Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Vol", fontSize = 14.sp, color = Green500, modifier = Modifier.width(60.dp))
-                ProgressBar(progress = volume, gradient = listOf(Green500, Yellow500), modifier = Modifier.weight(1f))
-                Text("${(volume * 100).toInt()}%", fontSize = 12.sp, color = Gray400, modifier = Modifier.width(40.dp))
-            }
             
             // CONTROL: Cuantización (Slider progresivo)
             Row(
