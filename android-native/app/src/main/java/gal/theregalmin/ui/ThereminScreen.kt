@@ -375,7 +375,7 @@ fun ThereminScreen(
             WaveformSelector(
                 selected = selectedWaveform,
                 onSelect = { selectedWaveform = it },
-                enabled = !isPlaying,
+                enabled = true,
                 modifier = Modifier.weight(1f)
             )
             ScaleSelector(
