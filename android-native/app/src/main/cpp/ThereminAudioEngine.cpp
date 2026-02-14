@@ -115,9 +115,9 @@ private:
     // Fórmula: coeff = 1 - exp(-2π · cutoffHz / sampleRate)
     const float sr = static_cast<float>(mSampleRate);
 
-    // Frecuencia: 15.0f para permitir vibrato (5-7Hz) sen perder suavidade
+    // Frecuencia: 8.0f para glissando suave (permite vibrato a 6Hz)
     const float freqSmoothing =
-        1.0f - std::exp(-2.0f * static_cast<float>(M_PI) * 15.0f / sr);
+        1.0f - std::exp(-2.0f * static_cast<float>(M_PI) * 8.0f / sr);
 
     const float volSmoothing =
         1.0f - std::exp(-2.0f * static_cast<float>(M_PI) * 8.0f / sr);
@@ -151,8 +151,15 @@ private:
       // Xerar mostra segundo tipo de onda
       float sample = generateSample(waveform);
 
-      // Aplicar volume
-      output[i] = sample * mCurrentVolume * 0.5f; // 0.5 para headroom
+      // Compensación equal-loudness (Fletcher-Munson simplificado)
+      // O oído humano percibe os graves como máis silenciosos
+      // Boost: +30% en C3 (130Hz), 0% en ~1kHz+
+      float freqRatio = (mCurrentFrequency - 130.0f) / 900.0f; // 130→1030Hz
+      freqRatio = std::max(0.0f, std::min(1.0f, freqRatio));
+      float loudnessBoost = 1.0f + 0.3f * (1.0f - freqRatio);
+
+      // Aplicar volume con compensación
+      output[i] = sample * mCurrentVolume * loudnessBoost * 0.5f;
 
       // Avanzar fase (Audio)
       mPhase += mPhaseIncrement;

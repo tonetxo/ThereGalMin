@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -31,12 +32,11 @@ class HandDetector(
 
     companion object {
         private const val TAG = "HandDetector"
-        // Constantes de normalización baseadas no tamaño da PALMA (máis estable que a man completa)
-        // Aumentamos significativamente o rango para evitar que sature ao achegarse
-        // 0.03f = Man moi lonxe (brazo estirado)
-        // 0.70f = Man moi cerca (ocupando gran parte da pantalla)
-        private const val MIN_HAND_SIZE = 0.03f
-        private const val MAX_HAND_SIZE = 0.70f
+        // Constantes de normalización para o rango útil de distancia
+        // 0.08f = Man lonxe (brazo estirado, posición cómoda)
+        // 0.45f = Man cerca (sen saturar o detector)
+        private const val MIN_HAND_SIZE = 0.08f
+        private const val MAX_HAND_SIZE = 0.45f
     }
 
     /**
@@ -55,9 +55,9 @@ class HandDetector(
             .setBaseOptions(baseOptions)
             .setRunningMode(RunningMode.LIVE_STREAM)
             .setNumHands(1)
-            .setMinHandDetectionConfidence(0.5f)
-            .setMinHandPresenceConfidence(0.5f)
-            .setMinTrackingConfidence(0.5f)
+            .setMinHandDetectionConfidence(0.35f)
+            .setMinHandPresenceConfidence(0.35f)
+            .setMinTrackingConfidence(0.3f)
             .setResultListener { result, _ -> processResult(result) }
             .setErrorListener { error -> 
                 Log.e(TAG, "Error: ${error.message}")
@@ -95,17 +95,20 @@ class HandDetector(
             val dy = wrist.y() - middleTip.y()
             val palmSize = sqrt(dx * dx + dy * dy)
 
-            val normalized = ((palmSize - MIN_HAND_SIZE) / (MAX_HAND_SIZE - MIN_HAND_SIZE)).coerceIn(0f, 1f)
+            val raw = ((palmSize - MIN_HAND_SIZE) / (MAX_HAND_SIZE - MIN_HAND_SIZE)).coerceIn(0f, 1f)
+            
+            // Compensación de perspectiva: a cámara comprime o rango lonxe
+            // e expande o cercano. pow(1.5) lineariza a resposta.
+            // Lonxe (raw baixo): menos sensible → máis controlable
+            // Cerca (raw alto): máis sensible → mellor resolución
+            val normalized = raw.toDouble().pow(1.5).toFloat()
 
-            // 2. CÁLCULO DE POSICIÓN (X, Y) - Estabilidade crítica
-            // Calculamos o centroide da palma (promedio dos nós e pulso)
-            // Isto é moito máis estable que o centro do bounding box, que baila cos dedos.
+            // 2. CÁLCULO DE POSICIÓN (X, Y) - Centroide da palma (estable)
+            // Promedio dos nós (MCP) e pulso para máxima estabilidade
             val palmX = (hand[0].x() + hand[5].x() + hand[9].x() + hand[13].x() + hand[17].x()) / 5f
             val palmY = (hand[0].y() + hand[5].y() + hand[9].y() + hand[13].y() + hand[17].y()) / 5f
 
-            // Construímos un RectF centrado no punto estable da palma.
-            // Mantemos as dimensións reais da man para o feedback visual,
-            // pero ancoramos o centro á palma para control preciso.
+            // Construímos un RectF centrado no centroide da palma.
             val xList = hand.map { it.x() }
             val yList = hand.map { it.y() }
             val width = (xList.maxOrNull() ?: 0f) - (xList.minOrNull() ?: 0f)

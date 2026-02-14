@@ -61,6 +61,7 @@ fun ThereminScreen(
     var selectedScale by remember { mutableStateOf(MusicalScale.CHROMATIC) }
     var zoomLevel by remember { mutableFloatStateOf(0f) }
     var octaveRange by remember { mutableFloatStateOf(3f) }
+    var torchEnabled by remember { mutableStateOf(false) }
 
     // Referencias aos compoñentes
     val audioEngine = remember { ThereminAudioEngine() }
@@ -70,8 +71,8 @@ fun ThereminScreen(
     var handBoundingBox by remember { mutableStateOf<android.graphics.RectF?>(null) }
 
     // Filtros de suavizado (One Euro Filter)
-    // Pitch: beta alto para responder a vibrato con dedos
-    val pitchFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.3f, dCutoff = 1.0f) }
+    // Pitch: minCutoff baixo para glissando suave, beta moderado para resposta
+    val pitchFilter = remember { OneEuroFilter(minCutoff = 0.3f, beta = 0.15f, dCutoff = 1.0f) }
     // Volume: beta baixo para evitar clicks
     val volumeFilter = remember { OneEuroFilter(minCutoff = 1.0f, beta = 0.05f, dCutoff = 1.0f) }
 
@@ -313,6 +314,19 @@ fun ThereminScreen(
                 )
             )
             Text("${(zoomLevel * 100).toInt()}%", fontSize = 12.sp, color = Gray400, modifier = Modifier.width(40.dp))
+            // Botón de linterna
+            IconButton(
+                onClick = {
+                    torchEnabled = !torchEnabled
+                    cameraManager?.setTorch(torchEnabled)
+                },
+                modifier = Modifier.size(36.dp)
+            ) {
+                Text(
+                    text = if (torchEnabled) "🔦" else "🔎",
+                    fontSize = 18.sp
+                )
+            }
         }
         
         Spacer(modifier = Modifier.height(16.dp))

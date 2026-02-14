@@ -107,6 +107,13 @@ class CameraManager(
     }
 
     /**
+     * Activa ou desactiva a lanterna (flash).
+     */
+    fun setTorch(enabled: Boolean) {
+        camera?.cameraControl?.enableTorch(enabled)
+    }
+
+    /**
      * Detén a cámara e libera recursos.
      */
     fun stopCamera() {
