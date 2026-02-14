@@ -4,8 +4,7 @@
     <string name="stop_button">Deter</string>
     <string name="hand_detected">Man: Detectada</string>
     <string name="hand_not_detected">Man: Non detectada</string>
-    <string name="mouth_open">Boca: Aberta</string>
-    <string name="mouth_closed">Boca: Pechada</string>
+
     <string name="waveform_sine">Seno</string>
     <string name="waveform_square">Cadrado</string>
     <string name="waveform_sawtooth">Dente de serra</string>
@@ -15,7 +14,7 @@
     <string name="loading_audio">Iniciando audio…</string>
     <string name="loading_camera">Activando cámara…</string>
     <string name="loading_ai_hands">Cargando IA de mans…</string>
-    <string name="loading_ai_face">Cargando IA facial…</string>
+
     <string name="camera_permission_required">Precísanse permisos de cámara</string>
     <string name="grant_permission">Conceder permiso</string>
 </resources>

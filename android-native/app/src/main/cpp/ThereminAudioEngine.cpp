@@ -111,7 +111,6 @@ private:
     auto *output = static_cast<float *>(audioData);
 
     // Suavizado independente da taxa de mostraxe
-    // Suavizado independente da taxa de mostraxe
     // Fórmula: coeff = 1 - exp(-2π · cutoffHz / sampleRate)
     const float sr = static_cast<float>(mSampleRate);
 

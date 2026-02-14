@@ -54,7 +54,6 @@ fun ThereminScreen(
     var pitch by remember { mutableFloatStateOf(0f) }
     var volume by remember { mutableFloatStateOf(0f) }
     var handDetected by remember { mutableStateOf(false) }
-    var faceDetected by remember { mutableStateOf(false) }
     var selectedWaveform by remember { mutableStateOf(ThereminAudioEngine.WaveformType.SINE) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var quantizationAmount by remember { mutableFloatStateOf(0f) }
@@ -155,7 +154,6 @@ fun ThereminScreen(
                 // Agora só pasamos o handDetector
                 cameraManager = CameraManager(context, lifecycleOwner, handDetector)
                 cameraManager?.startCamera(previewView)
-                cameraManager?.startCamera(previewView)
                 cameraManager?.setZoom(zoomLevel) // Sincronizar co slider (0 = gran angular)
                 audioEngine.setOctaveRange(octaveRange)
 
@@ -208,8 +206,9 @@ fun ThereminScreen(
         // Título
         Text(
             text = "ThereGalMin",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 32.sp, // Un pouco máis grande para lucir a fonte
+            fontFamily = gal.theregalmin.ui.theme.GaliciaFont,
+            fontWeight = FontWeight.Normal,
             color = MaterialTheme.colorScheme.onBackground
         )
         
@@ -429,21 +428,7 @@ fun ThereminScreen(
 
 
 
-@Composable
-fun StatusChip(text: String, isActive: Boolean) {
-    Surface(shape = CircleShape, color = if (isActive) Green600 else Gray700) {
-        Text(text = text, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), 
-             color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
-    }
-}
 
-@Composable
-fun ProgressBar(progress: Float, gradient: List<androidx.compose.ui.graphics.Color>, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.height(12.dp).clip(RoundedCornerShape(6.dp)).background(Gray700)) {
-        Box(modifier = Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f))
-            .background(Brush.horizontalGradient(gradient)))
-    }
-}
 
 /**
  * Escalas musicais: cada unha definida polos seus intervalos en semitonos.

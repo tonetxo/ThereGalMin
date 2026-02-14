@@ -219,7 +219,7 @@ export function App() {
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-gray-900 text-white p-4">
-      <h1 className="text-3xl font-bold mb-2">ThereGalMin</h1>
+      <h1 className="text-4xl font-galicia mb-2">ThereGalMin</h1>
       <p className="text-gray-400 mb-6">Controla el sonido con gestos</p>
 
       {/* Vídeo da cámara traseira (visible) */}

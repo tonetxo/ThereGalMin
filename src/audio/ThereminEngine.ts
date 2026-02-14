@@ -19,11 +19,12 @@ export class ThereminEngine {
     // Wait until it's truly running
     if (this.audioCtx.state !== 'running') {
       await new Promise<void>((resolve, reject) => {
+        let resolved = false;
         let attempts = 0;
         const check = () => {
           attempts++;
           if (this.audioCtx && this.audioCtx.state === 'running') {
-            resolve();
+            if (!resolved) { resolved = true; resolve(); }
           } else if (attempts > 30) {
             reject(new Error('Non se puido iniciar o motor de audio. Asegúrate de interactuar coa pantalla.'));
           } else {
@@ -32,7 +33,7 @@ export class ThereminEngine {
         };
         this.audioCtx!.addEventListener('statechange', () => {
           if (this.audioCtx?.state === 'running') {
-            resolve();
+            if (!resolved) { resolved = true; resolve(); }
           }
         });
         check();

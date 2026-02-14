@@ -1,1 +1,12 @@
 @import "tailwindcss";
+
+@font-face {
+  font-family: 'Galicia Diario';
+  src: url('./assets/fonts/GALICIADIARIO1922-Regular.otf') format('opentype');
+  font-weight: normal;
+  font-style: normal;
+}
+
+.font-galicia {
+  font-family: 'Galicia Diario', serif;
+}

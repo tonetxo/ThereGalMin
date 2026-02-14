@@ -10,7 +10,7 @@ import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.google.mediapipe.framework.image.BitmapImageBuilder
-import gal.theregalmin.detection.FaceDetector
+
 import gal.theregalmin.detection.HandDetector
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.Executors
@@ -20,9 +20,7 @@ import kotlin.coroutines.resumeWithException
 /**
  * Xestor de cámara con CameraX.
  * 
- * Usa a cámara dianteira para detección simultánea de mans e cara,
- * aproveitando que MediaPipe pode detectar ambas nunha única cámara
- * frontal (man apuntando á cara).
+ * Usa a cámara traseira para detección de mans.
  */
 class CameraManager(
     private val context: Context,

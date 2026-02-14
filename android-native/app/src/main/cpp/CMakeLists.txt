@@ -2,12 +2,12 @@ cmake_minimum_required(VERSION 3.22.1)
 
 project("theregalmin")
 
-# Oboe audio library
+# Oboe audio library (1.9.3: soporte 16KB page alignment)
 include(FetchContent)
 FetchContent_Declare(
     oboe
     GIT_REPOSITORY https://github.com/google/oboe.git
-    GIT_TAG 1.8.1
+    GIT_TAG 1.9.3
 )
 FetchContent_MakeAvailable(oboe)
 
@@ -36,5 +36,5 @@ target_compile_options(
 target_link_options(
     theregalmin_audio
     PRIVATE
-    "LINKER:-z,max-page-size=16384"
+    "-Wl,-z,max-page-size=16384"
 )

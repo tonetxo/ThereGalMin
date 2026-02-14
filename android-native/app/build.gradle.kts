@@ -24,8 +24,9 @@ android {
                 cppFlags += "-std=c++17"
                 arguments += "-DANDROID_STL=c++_shared"
                 // Aliñamento de 16 KB para Android 15+
-                cppFlags += "-falign-functions=16"
-                arguments += "-DANDROID_LINKER_FLAGS=-Wl,-z,max-page-size=16384"
+                arguments += "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384"
+                // Soporte para tamaños de páxina flexibles (16 KB)
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
             }
         }
         
@@ -66,6 +67,12 @@ android {
             version = "3.22.1"
         }
     }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
@@ -82,16 +89,16 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    // CameraX - for dual camera support
-    val cameraxVersion = "1.3.4"
+    // CameraX (1.4.1: soporte 16KB page alignment)
+    val cameraxVersion = "1.4.1"
     implementation("androidx.camera:camera-core:$cameraxVersion")
     implementation("androidx.camera:camera-camera2:$cameraxVersion")
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
     implementation("androidx.camera:camera-view:$cameraxVersion")
     implementation("androidx.camera:camera-extensions:$cameraxVersion")
 
-    // MediaPipe - Detección de mans e cara
-    implementation("com.google.mediapipe:tasks-vision:0.10.21")
+    // MediaPipe - Detección de mans e cara (0.10.32: soporte 16KB page alignment)
+    implementation("com.google.mediapipe:tasks-vision:0.10.32")
 
     // Permissions
     implementation("com.google.accompanist:accompanist-permissions:0.34.0")
